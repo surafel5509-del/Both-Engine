@@ -28,31 +28,19 @@ jobs:
           sudo udevadm trigger --name-match=kvm
           ls -l /dev/kvm || echo "still no /dev/kvm"
 
-      - name: Emulator (echo only)
-        id: emu
+      - name: Accelerator check
+        id: accel
         continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: |
-            echo "MARKER: script-start"
-            echo "MARKER: adb=$(command -v adb || echo missing)"
-            adb devices || echo "MARKER: adb devices failed"
-            echo "MARKER: boot=$(adb shell getprop sys.boot_completed 2>&1 || true)"
-            echo "MARKER: script-end"
-
-      # Report the outcome where the authoring sandbox can read it.
-      - name: Report outcome
-        if: always()
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          BODY="probe: emulator step outcome=\`${{ steps.emu.outcome }}\`; kvm=\`$(ls -l /dev/kvm 2>&1 | head -1)\`"
-          echo "$BODY"
-          gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$BODY" >/dev/null 2>&1 || true
+          SDK="${ANDROID_SDK_ROOT}"
+          CMDLINE=$(ls -d "$SDK"/cmdline-tools/*/bin | head -n1)
+          echo "ls /dev/kvm:"; ls -l /dev/kvm 2>&1 | head -2
+          "$CMDLINE/sdkmanager" --install emulator > /dev/null 2>&1 || true
+          OUT=$("$SDK/emulator/emulator" -accel-check 2>&1 || true)
+          echo "$OUT"
+          echo "adb: $(command -v adb || echo missing)"
+          BODY="probe accel: \`$(echo "$OUT" | tr '\n' ' ' | cut -c1-400)\`; kvm=$(ls -l /dev/kvm 2>&1 | head -1)"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$BODY" >/dev/null 2>&1 || echo "comment failed"
