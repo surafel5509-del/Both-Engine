@@ -248,6 +248,14 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
               -f body="emulator: $*" >/dev/null 2>&1 || echo "note failed: $*"
           }
+          # Post a file as one single-line comment (multi-line bodies have been
+          # dropped silently by the API before).
+          note_file() {
+            local body
+            body=$(tr '\n' '|' < "$1" 2>/dev/null | tail -c 2500)
+            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+              -f body="emulator $2: $body" >/dev/null 2>&1 || echo "note_file failed: $2"
+          }
           # Report where the step stopped if it dies for an unexpected reason.
           trap 'note "step exited early (line $LINENO, status $?)"' EXIT
           SDK="${ANDROID_SDK_ROOT}"
@@ -270,7 +278,10 @@ jobs:
           # the emulator process died, which would hang the job until its limit.
           if ! timeout 180 adb wait-for-device; then
             note "the emulator device never appeared"
-            tail -n 25 emulator-run.log || true
+            note "accel-check: $(emulator -accel-check 2>&1 | tr '\n' '|' | cut -c1-200)"
+            note "emulator alive: $(kill -0 "$EMULATOR_PID" 2>/dev/null && echo yes || echo no)"
+            note "adb devices: $(adb devices 2>&1 | tr '\n' '|')"
+            note_file emulator-run.log "launcher log"
             kill "$EMULATOR_PID" 2>/dev/null || true
             exit 0
           fi
@@ -281,8 +292,7 @@ jobs:
           done
           if [ -z "$booted" ]; then
             note "the emulator never finished booting"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
-              -f body="\`\`\`\n$(tail -c 1500 emulator-run.log)\n\`\`\`" >/dev/null 2>&1 || true
+            note_file emulator-run.log "launcher log"
             kill "$EMULATOR_PID" 2>/dev/null || true
             exit 0
           fi
