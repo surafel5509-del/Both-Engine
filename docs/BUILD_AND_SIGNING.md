@@ -55,6 +55,41 @@ Then:
 Without `keystore.properties` the release build is unsigned (installable for
 local testing, not uploadable).
 
+## 2b. Build the APK on GitHub Actions
+
+`.github/workflows/build-apk.yml` builds, tests and publishes the app on every push
+to `main`/`master`/`arena/27b59deb-both-engine`:
+
+| Job | What it does |
+| --- | --- |
+| Engine checks | Installs a Kotlin compiler, runs `tools/run_checks.sh` and `tools/audit_sources.py`. An empty directory must yield zero findings; this job gates the build. |
+| Build APK | `setup-gradle` + JDK 17 + SDK 34, then `assembleDebug`, `testDebugUnitTest`, and (optionally) `assembleRelease`. Uploads the APKs, the unit-test report and the check logs. |
+
+If `assembleDebug` fails, the job posts the compiler errors (up to 120
+deduplicated `error:` lines plus Gradle's "What went wrong" section) as a comment on
+the commit, so a failure is diagnosable without downloading the run's logs.
+
+The checks below default to on for **Actions → Build APK → Run workflow** (release
+build and emulator test) and off for the release publication:
+
+- `build_release` — also builds the release APK (signed when `keystore.properties`
+  and the keystore exist, otherwise signed with the debug key so it stays
+  installable).
+- `emulator_test` — boots an Android 14 AVD (`system-images;android-34;google_apis;
+  x86_64`, software GPU, KVM if the runner has it), installs the debug APK, launches
+  it, then requires that the process **stays alive for 10 s** and logs no
+  `FATAL EXCEPTION`. `scripts/emulator-smoke.sh` performs the launch; the job
+  uploads `emulator.log`, the launcher log and a screenshot, and posts the outcome
+  as a commit comment. The AVD is described with ini files rather than created by
+  `avdmanager`, which stops at an interactive prompt.
+- `publish_release` — creates a GitHub release tagged `build-<n>` with the collected
+  APKs attached (`gh release` needs `contents: write`, which the workflow requests).
+
+To install on a phone, download `ugse-apk-<sha>` from the run's *Artifacts* section,
+unzip it, and install `app-debug.apk` (`adb install -r app-debug.apk`). The debug
+build has the application id `com.ugse.studio.debug`, so it can sit next to a
+release install.
+
 ## 3. Export a game project
 
 In the studio: **Build → 1 · Android Studio project → Generate project**.
