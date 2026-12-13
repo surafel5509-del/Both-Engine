@@ -141,6 +141,9 @@ fun GraphEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             }
             return@Column
         }
+        // Snapshot for the composables below: a smart cast on `graph` does not
+        // reach into lambdas, and these are all captured by them.
+        val openGraph = graph
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -242,7 +245,7 @@ fun GraphEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
         AddNodeDialog(
             defs = NodeCatalog.defs,
             onPick = { type ->
-                editor.addNode(graph.id, type, 120f - offsetX, 120f - offsetY)
+                editor.addNode(openGraph.id, type, 120f - offsetX, 120f - offsetY)
                 addingNode = false
                 status = "Added ${NodeCatalog.def(type)?.title ?: type}"
             },
@@ -252,10 +255,10 @@ fun GraphEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
     if (renaming) {
         TextInputDialog(
             title = "Rename graph",
-            initial = graph.name,
+            initial = openGraph.name,
             onDismiss = { renaming = false },
             onConfirm = { name ->
-                editor.updateGraph(graph.id) { it.copy(name = name) }
+                editor.updateGraph(openGraph.id) { it.copy(name = name) }
                 renaming = false
             }
         )

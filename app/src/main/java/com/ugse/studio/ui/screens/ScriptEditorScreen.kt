@@ -121,15 +121,17 @@ fun ScriptEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             }
             return@Column
         }
+        // Same reason as the graph editor: keep a non-null handle for lambdas.
+        val openScript = script
 
         CodeEditor(
-            scriptId = script.id,
-            source = script.source,
-            onSourceChange = { editor.updateScriptSource(script.id, it) },
+            scriptId = openScript.id,
+            source = openScript.source,
+            onSourceChange = { editor.updateScriptSource(openScript.id, it) },
             modifier = Modifier.weight(1f)
         )
 
-        DiagnosticsPanel(script.source)
+        DiagnosticsPanel(openScript.source)
     }
 
     if (creating) {
@@ -156,8 +158,8 @@ fun ScriptEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.fillMaxWidth()
                                 .clickable {
-                                    template.second(script.id).let { body ->
-                                        editor.updateScriptSource(script.id, body)
+                                    template.second(openScript.id).let { body ->
+                                        editor.updateScriptSource(openScript.id, body)
                                         status = "Inserted '${template.first}'"
                                     }
                                     showTemplates = false

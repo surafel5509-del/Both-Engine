@@ -611,7 +611,7 @@ class SceneRenderer(
         val color = sprite?.color ?: anim?.color ?: Rgba.White
         val opacity = (sprite?.opacity ?: 1f)
         val assetId = sprite?.assetId ?: anim?.let { a ->
-            val clip = world.projectSnapshot.clip(it.clipId)
+            val clip = world.projectSnapshot.clip(a.clipId)
             clip?.spriteAssetId
         }
 

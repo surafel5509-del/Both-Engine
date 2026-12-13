@@ -50,7 +50,6 @@ import com.ugse.studio.ui.SecondaryButton
 import com.ugse.studio.ui.TextInputDialog
 import com.ugse.studio.ui.UgseColors
 import com.ugse.studio.ui.screens.editor.ConsolePanel
-import com.ugse.studio.ui.screens.editor.DockContent
 import com.ugse.studio.ui.screens.editor.EditorConsole
 import com.ugse.studio.ui.screens.editor.EditorDockTabs
 import com.ugse.studio.ui.screens.editor.EditorTopBar

@@ -183,7 +183,7 @@ fun GameViewport(
                     assetProvider = previewAssetProvider
                     // The AndroidView factory runs before LaunchedEffect; publish
                     // the view so the effect can attach the world.
-                    surfaceView = this
+                    surfaceView = this@apply
                     callbacks = object : UgseGlSurfaceView.Callbacks {
                         override fun onFrameStats(fps: Float, frameMs: Float, drawCalls: Int, objects: Int) {
                             onFrameStats(fps, frameMs, drawCalls, objects)

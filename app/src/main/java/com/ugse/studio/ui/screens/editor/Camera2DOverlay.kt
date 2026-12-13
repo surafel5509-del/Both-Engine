@@ -10,6 +10,7 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -33,7 +35,7 @@ import androidx.compose.ui.unit.sp
 import com.ugse.studio.model.Camera2D
 import com.ugse.studio.model.Collider2D
 import com.ugse.studio.model.GameObject
-import com.ugse.studio.model.ObjectRuntime
+import com.ugse.studio.engine.ObjectRuntime
 import com.ugse.studio.model.ParallaxLayer
 import com.ugse.studio.model.ParticleEmitter2D
 import com.ugse.studio.model.Scene
@@ -166,6 +168,9 @@ fun Scene2DViewport(
             val originY = this.size.height / 2f - camY * scale
 
             fun toScreen(x: Float, y: Float) = Offset(originX + x * scale, originY + y * scale)
+            // Passed to DrawScope helpers as a plain lambda: a local fun has no
+            // referenceable value of type (Float, Float) -> Offset here.
+            val screen: (Float, Float) -> Offset = { x, y -> toScreen(x, y) }
 
             if (showGrid) {
                 drawGrid(scale, originX, originY, gridSize)
@@ -186,7 +191,7 @@ fun Scene2DViewport(
                 val h = (sprite?.height ?: animated?.height ?: 0f) * (def.scale.y)
 
                 when {
-                    tilemap != null -> drawTilemap(item, tilemap, toScreen, scale)
+                    tilemap != null -> drawTilemap(item, tilemap, screen, scale)
                     parallax != null -> {
                         val c = Color(parallax.color.toArgbInt())
                         drawRect(
@@ -247,7 +252,7 @@ fun Scene2DViewport(
                 }
             }
 
-            if (selected != null) drawSelection(selected, toScreen, scale)
+            if (selected != null) drawSelection(selected, screen, scale)
 
             if (tool == Editor2DTool.Paint) {
                 hover?.let { (hx, hy) ->

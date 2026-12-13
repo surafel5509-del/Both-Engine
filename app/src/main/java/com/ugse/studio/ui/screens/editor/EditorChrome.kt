@@ -281,21 +281,23 @@ private fun HierarchyRow(
             .padding(start = (10 + depth * 12).dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        // Badge tint by object kind. `copy` is applied to the *colour*: calling
+        // it on Modifier.background(...) would be a Modifier.copy, which does not
+        // exist.
+        val badgeTint = when {
+            obj.component<com.ugse.studio.model.MeshRenderer>() != null -> UgseColors.Model3D
+            obj.component<com.ugse.studio.model.SpriteRenderer>() != null -> UgseColors.Sprite2D
+            obj.component<com.ugse.studio.model.Camera2D>() != null ||
+                obj.component<com.ugse.studio.model.Camera3D>() != null -> UgseColors.Accent
+            obj.component<com.ugse.studio.model.Light>() != null -> UgseColors.Warning
+            obj.component<com.ugse.studio.model.UiComponent>() != null -> UgseColors.Ui
+            else -> UgseColors.TextFaint
+        }.copy(alpha = 0.25f)
         Box(
             Modifier
                 .size(18.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(
-                    when {
-                        obj.component<com.ugse.studio.model.MeshRenderer>() != null -> UgseColors.Model3D
-                        obj.component<com.ugse.studio.model.SpriteRenderer>() != null -> UgseColors.Sprite2D
-                        obj.component<com.ugse.studio.model.Camera2D>() != null ||
-                            obj.component<com.ugse.studio.model.Camera3D>() != null -> UgseColors.Accent
-                        obj.component<com.ugse.studio.model.Light>() != null -> UgseColors.Warning
-                        obj.component<com.ugse.studio.model.UiComponent>() != null -> UgseColors.Ui
-                        else -> UgseColors.TextFaint
-                    }
-                ).copy(alpha = 0.25f),
+                .background(badgeTint),
             contentAlignment = Alignment.Center
         ) {
             Text(obj.name.take(1).uppercase(), fontSize = 9.sp, color = Color.White)

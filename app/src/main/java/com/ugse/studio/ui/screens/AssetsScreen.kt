@@ -160,9 +160,6 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
             )
             return@Column
         }
-        // Non-null snapshot: the early return above guarantees it, but the
-        // property is read again inside lambdas below where that fact is lost.
-        val openProject = project
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { SearchField(query, { query = it }, "Search assets") }
@@ -211,7 +208,7 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
                 items(visible, key = { it.id }) { asset ->
                     AssetCard(
                         asset = asset,
-                        projectId = openProject.id,
+                        projectId = project.id,
                         onOpen = { previewTarget = asset },
                         onRename = { renameTarget = asset },
                         onDelete = { deleteTarget = asset },
@@ -243,8 +240,12 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
         )
     }
 
+    // `project` is nullable state and is re-read inside lambdas, so the dialog
+    // reads it defensively rather than assuming the earlier null check holds here.
     previewTarget?.let { asset ->
-        AssetPreviewDialog(asset, openProject.id, onDismiss = { previewTarget = null })
+        project?.let { openProject ->
+            AssetPreviewDialog(asset, openProject.id, onDismiss = { previewTarget = null })
+        }
     }
 }
 
