@@ -266,15 +266,23 @@ jobs:
           emulator -avd smoke -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -accel auto > emulator-run.log 2>&1 &
           EMULATOR_PID=$!
-          adb wait-for-device
+          # Every wait needs a deadline: `adb wait-for-device` blocks forever if
+          # the emulator process died, which would hang the job until its limit.
+          if ! timeout 180 adb wait-for-device; then
+            note "the emulator device never appeared"
+            tail -n 25 emulator-run.log || true
+            kill "$EMULATOR_PID" 2>/dev/null || true
+            exit 0
+          fi
           booted=""
-          for _ in $(seq 1 180); do
+          for _ in $(seq 1 150); do
             if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then booted=yes; break; fi
             sleep 2
           done
           if [ -z "$booted" ]; then
             note "the emulator never finished booting"
-            tail -n 30 emulator-run.log || true
+            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+              -f body="\`\`\`\n$(tail -c 1500 emulator-run.log)\n\`\`\`" >/dev/null 2>&1 || true
             kill "$EMULATOR_PID" 2>/dev/null || true
             exit 0
           fi
