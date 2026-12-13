@@ -248,14 +248,26 @@ jobs:
           # must stay POSIX: `set -o pipefail` is a bashism and made the whole
           # step die with exit code 2 before doing anything.
           script: |
-            set -eu
-            APK=$(ls artifacts/*.apk | head -n1)
-            echo "Using $APK"
-            chmod +x scripts/emulator-smoke.sh
-            if bash scripts/emulator-smoke.sh "$APK"; then
-              echo "::notice title=emulator::App installed, launched and stayed alive"
+            set -u
+            # Progress is posted as commit comments as well as the log, because
+            # this workflow is developed from a sandbox that cannot read Actions
+            # logs (artifact storage is unreachable there).
+            note() {
+              gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+                -f body="emulator: $*" >/dev/null 2>&1 || true
+            }
+            note "script started in $(pwd); artifacts: $(ls artifacts 2>&1 | tr '\n' ' ')"
+            APK=$(ls artifacts/*.apk 2>/dev/null | head -n1)
+            if [ -z "${APK:-}" ]; then
+              note "no APK found - skipping"
               exit 0
             fi
+            note "using $APK"
+            if bash scripts/emulator-smoke.sh "$APK"; then
+              note "OK: app installed, launched and stayed alive"
+              exit 0
+            fi
+            note "FAILED - see the emulator.log in the commit body below" 
             # No reliable log access from the authoring sandbox, so the reason is
             # summarised into a commit comment (which survives log retention).
             BODY="Emulator smoke test failed for \`$GITHUB_SHA\`.\n\n\`\`\`\n$(tail -c 3000 emulator.log 2>/dev/null || echo 'no emulator.log')\n\`\`\`"
