@@ -244,12 +244,15 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # NOTE: this script is executed by /bin/sh (dash on the runner), so it
+          # must stay POSIX: `set -o pipefail` is a bashism and made the whole
+          # step die with exit code 2 before doing anything.
           script: |
-            set -uo pipefail
+            set -eu
             APK=$(ls artifacts/*.apk | head -n1)
             echo "Using $APK"
             chmod +x scripts/emulator-smoke.sh
-            if scripts/emulator-smoke.sh "$APK"; then
+            if bash scripts/emulator-smoke.sh "$APK"; then
               echo "::notice title=emulator::App installed, launched and stayed alive"
               exit 0
             fi
