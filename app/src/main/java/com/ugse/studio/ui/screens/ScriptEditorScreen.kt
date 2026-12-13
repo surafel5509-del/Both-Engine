@@ -121,7 +121,8 @@ fun ScriptEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             }
             return@Column
         }
-        // Same reason as the graph editor: keep a non-null handle for lambdas.
+        // Non-null handle for this scope: a smart cast on `script` does not reach
+        // into the lambdas below.
         val openScript = script
 
         CodeEditor(
@@ -146,7 +147,9 @@ fun ScriptEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             }
         )
     }
-    if (showTemplates) {
+    // Re-checked outside the Column, so the dialog has a non-null script.
+    script?.let { openScript ->
+      if (showTemplates) {
         AlertDialog(
             onDismissRequest = { showTemplates = false },
             title = { Text("Script templates") },
@@ -172,6 +175,7 @@ fun ScriptEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { showTemplates = false }) { Text("Close") } },
             containerColor = MaterialTheme.colorScheme.surface
         )
+      }
     }
     deleting?.let { id ->
         val name = scripts.firstOrNull { it.id == id }?.name ?: "script"

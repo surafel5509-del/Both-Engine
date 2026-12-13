@@ -141,9 +141,6 @@ fun GraphEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
             }
             return@Column
         }
-        // Snapshot for the composables below: a smart cast on `graph` does not
-        // reach into lambdas, and these are all captured by them.
-        val openGraph = graph
 
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -241,27 +238,31 @@ fun GraphEditorScreen(editor: EditorViewModel, onBack: () -> Unit) {
         }
     }
 
-    if (addingNode) {
-        AddNodeDialog(
-            defs = NodeCatalog.defs,
-            onPick = { type ->
-                editor.addNode(openGraph.id, type, 120f - offsetX, 120f - offsetY)
-                addingNode = false
-                status = "Added ${NodeCatalog.def(type)?.title ?: type}"
-            },
-            onDismiss = { addingNode = false }
-        )
-    }
-    if (renaming) {
-        TextInputDialog(
-            title = "Rename graph",
-            initial = openGraph.name,
-            onDismiss = { renaming = false },
-            onConfirm = { name ->
-                editor.updateGraph(openGraph.id) { it.copy(name = name) }
-                renaming = false
-            }
-        )
+    // The dialogs live outside the Column, so the graph is re-checked here
+    // instead of relying on a smart cast from inside that scope.
+    graph?.let { openGraph ->
+        if (addingNode) {
+            AddNodeDialog(
+                defs = NodeCatalog.defs,
+                onPick = { type ->
+                    editor.addNode(openGraph.id, type, 120f - offsetX, 120f - offsetY)
+                    addingNode = false
+                    status = "Added ${NodeCatalog.def(type)?.title ?: type}"
+                },
+                onDismiss = { addingNode = false }
+            )
+        }
+        if (renaming) {
+            TextInputDialog(
+                title = "Rename graph",
+                initial = openGraph.name,
+                onDismiss = { renaming = false },
+                onConfirm = { name ->
+                    editor.updateGraph(openGraph.id) { it.copy(name = name) }
+                    renaming = false
+                }
+            )
+        }
     }
 }
 

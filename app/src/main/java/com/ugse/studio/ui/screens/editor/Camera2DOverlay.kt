@@ -82,7 +82,7 @@ fun Scene2DViewport(
     var zoom by remember { mutableStateOf(1f) }
     var hover by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
-    val cam = camera?.definition?.component<Camera2D>()
+    val cam = camera?.component<Camera2D>()
     // Follow the authored camera when the scene has one, otherwise free-pan.
     val camX = camera?.position?.x ?: viewX
     val camY = camera?.position?.y ?: viewY

@@ -177,7 +177,9 @@ fun GameViewport(
             factory = { ctx ->
                 UgseGlSurfaceView(ctx).apply {
                     setEGLContextClientVersion(3)
-                    quality = SceneRenderer.RenderQuality.MEDIUM
+                    // The view's own `quality` property, not GameViewport's
+                    // parameter of the same name (the parameter is a val).
+                    this.quality = quality
                     // The effect below installs the right provider (play session
                     // or preview); start from the shared preview one.
                     assetProvider = previewAssetProvider
