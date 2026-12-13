@@ -14,7 +14,6 @@ permissions:
 jobs:
   probe:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
 
@@ -30,6 +29,8 @@ jobs:
           ls -l /dev/kvm || echo "still no /dev/kvm"
 
       - name: Emulator (echo only)
+        id: emu
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -44,3 +45,14 @@ jobs:
             adb devices || echo "MARKER: adb devices failed"
             echo "MARKER: boot=$(adb shell getprop sys.boot_completed 2>&1 || true)"
             echo "MARKER: script-end"
+
+      # Report the outcome where the authoring sandbox can read it.
+      - name: Report outcome
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BODY="probe: emulator step outcome=\`${{ steps.emu.outcome }}\`; kvm=\`$(ls -l /dev/kvm 2>&1 | head -1)\`"
+          echo "$BODY"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$BODY" >/dev/null 2>&1 || true
