@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ugse_background">#101116</color>
+    <color name="ugse_secondary">#1B1D27</color>
+    <color name="ugse_primary">#6C63FF</color>
+    <color name="ugse_accent">#00D9FF</color>
+    <color name="ugse_text">#FFFFFF</color>
+    <color name="ic_launcher_background">#101116</color>
+</resources>

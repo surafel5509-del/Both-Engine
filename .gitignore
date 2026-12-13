@@ -1,0 +1,34 @@
+# Android / Gradle build output
+*.iml
+.gradle/
+local.properties
+keystore.properties
+*.jks
+*.keystore
+captures/
+build/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.ap_
+*.aar
+
+# IDE
+.idea/
+*.hprof
+.DS_Store
+
+# Kotlin
+.kotlin/
+
+# Test output
+reports/
+test-output/
+
+# Toolchain installed by tools/bootstrap_toolchain.sh (never committed)
+.ugse-toolchain/
+
+# Scratch
+*.log
+*.tmp
