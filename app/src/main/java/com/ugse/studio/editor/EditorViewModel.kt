@@ -135,10 +135,10 @@ class EditorViewModel(
                     indexProject(project, touchOpened = true)
                     prefs.setLastProject(project.id)
                 }
-                messages.emit("Opened '${project.name}'")
+                _messages.emit("Opened '${project.name}'")
             }.onFailure { e ->
                 _state.update { it.copy(isLoading = false, error = e.message ?: "Could not open project") }
-                messages.emit("Failed to open project: ${e.message}")
+                _messages.emit("Failed to open project: ${e.message}")
             }
         }
     }
@@ -182,10 +182,10 @@ class EditorViewModel(
                 _state.update { it.copy(dirty = false, lastSavedAt = System.currentTimeMillis(),
                     project = it.project?.copy(modified = updated.modified)) }
                 withContext(Dispatchers.IO) { indexProject(updated) }
-                if (!silent) messages.emit("Saved")
+                if (!silent) _messages.emit("Saved")
             }.onFailure { e ->
                 _state.update { it.copy(error = "Save failed: ${e.message}") }
-                messages.emit("Save failed: ${e.message}")
+                _messages.emit("Save failed: ${e.message}")
             }
         }
     }
@@ -198,8 +198,8 @@ class EditorViewModel(
             }
             copy.onSuccess { duplicated ->
                 withContext(Dispatchers.IO) { indexProject(duplicated) }
-                messages.emit("Saved a copy as '${duplicated.name}'")
-            }.onFailure { messages.emit("Save As failed: ${it.message}") }
+                _messages.emit("Saved a copy as '${duplicated.name}'")
+            }.onFailure { _messages.emit("Save As failed: ${it.message}") }
         }
     }
 
@@ -214,7 +214,7 @@ class EditorViewModel(
         val st = _state.value
         val project = st.project ?: return
         if (undoStack.isEmpty()) {
-            messages.tryEmit("Nothing to undo")
+            _messages.tryEmit("Nothing to undo")
             return
         }
         redoStack.addLast(project)
@@ -238,7 +238,7 @@ class EditorViewModel(
         val st = _state.value
         val project = st.project ?: return
         if (redoStack.isEmpty()) {
-            messages.tryEmit("Nothing to redo")
+            _messages.tryEmit("Nothing to redo")
             return
         }
         undoStack.addLast(project)
@@ -338,7 +338,7 @@ class EditorViewModel(
     fun deleteScene(sceneId: String) {
         val project = _state.value.project ?: return
         if (project.scenes.size <= 1) {
-            messages.tryEmit("A project needs at least one scene")
+            _messages.tryEmit("A project needs at least one scene")
             return
         }
         mutate { p ->
@@ -455,7 +455,7 @@ class EditorViewModel(
         val scene = _state.value.activeScene ?: return
         val obj = scene.objectById(id) ?: return
         if (!obj.canParentTo(newParentId, scene)) {
-            viewModelScope.launch { messages.emit("Cannot parent an object to its own child") }
+            viewModelScope.launch { _messages.emit("Cannot parent an object to its own child") }
             return
         }
         updateObject(id) { it.copy(parentId = newParentId) }
@@ -486,7 +486,7 @@ class EditorViewModel(
         val scene = _state.value.activeScene ?: return
         val obj = scene.objectById(objectId) ?: return
         if (obj.components.any { ComponentCodec.typeOf(it) == type }) {
-            viewModelScope.launch { messages.emit("${ComponentCodec.label(type)} is already on this object") }
+            viewModelScope.launch { _messages.emit("${ComponentCodec.label(type)} is already on this object") }
             return
         }
         val component: Component = when (type) {
@@ -668,8 +668,10 @@ class EditorViewModel(
                 (it.toNode == toNode && it.toPort == toPort) ||
                     (it.fromNode == fromNode && it.fromPort == fromPort)
             }
-            filtered + GraphEdge(fromNode = fromNode, fromPort = fromPort, toNode = toNode, toPort = toPort)
-                .let { graph.copy(edges = filtered + it) }
+            graph.copy(
+                edges = filtered +
+                    GraphEdge(fromNode = fromNode, fromPort = fromPort, toNode = toNode, toPort = toPort)
+            )
         }
     }
 
@@ -797,7 +799,7 @@ class EditorViewModel(
                 indexProject(project, touchOpened = true)
                 prefs.setLastProject(project.id)
             }
-            messages.emit("Created '${project.name}'")
+            _messages.emit("Created '${project.name}'")
         }
         return project
     }
@@ -808,7 +810,7 @@ class EditorViewModel(
                 store.delete(projectId)
                 database.projectDao().delete(projectId)
             }
-            messages.emit("Project deleted")
+            _messages.emit("Project deleted")
             if (activeProjectId == projectId) _state.update { UiState() }
         }
     }
@@ -821,8 +823,8 @@ class EditorViewModel(
                     indexProject(copy)
                     copy
                 }
-            }.onSuccess { messages.emit("Duplicated as '${it.name}'") }
-                .onFailure { messages.emit("Duplicate failed: ${it.message}") }
+            }.onSuccess { _messages.emit("Duplicated as '${it.name}'") }
+                .onFailure { _messages.emit("Duplicate failed: ${it.message}") }
         }
     }
 
@@ -894,11 +896,11 @@ class EditorViewModel(
                 }
             }.onSuccess { project ->
                 _state.update { it.copy(isLoading = false) }
-                messages.emit("Imported '${project.name}'")
+                _messages.emit("Imported '${project.name}'")
                 openProject(project.id)
             }.onFailure {
                 _state.update { it.copy(isLoading = false, error = it.error ?: "Import failed") }
-                messages.emit("Import failed: ${it.message}")
+                _messages.emit("Import failed: ${it.message}")
             }
         }
     }
@@ -911,8 +913,8 @@ class EditorViewModel(
                     store.save(project)
                     file.outputStream().use { store.exportZip(project.id, it) }
                 }
-            }.onSuccess { messages.emit("Exported to ${file.name}") }
-                .onFailure { messages.emit("Export failed: ${it.message}") }
+            }.onSuccess { _messages.emit("Exported to ${file.name}") }
+                .onFailure { _messages.emit("Export failed: ${it.message}") }
         }
     }
 
@@ -924,8 +926,8 @@ class EditorViewModel(
                 _state.update {
                     it.copy(project = project, activeSceneId = project.startScene?.id, dirty = false)
                 }
-                messages.emit("Restored version from ${version.displayName}")
-            }.onFailure { messages.emit("Restore failed: ${it.message}") }
+                _messages.emit("Restored version from ${version.displayName}")
+            }.onFailure { _messages.emit("Restore failed: ${it.message}") }
         }
     }
 
@@ -946,8 +948,8 @@ class EditorViewModel(
             }.onSuccess { project ->
                 withContext(Dispatchers.IO) { indexProject(project, touchOpened = true) }
                 openProject(project.id)
-                messages.emit("Imported '${project.name}'")
-            }.onFailure { messages.emit("Import failed: ${it.message}") }
+                _messages.emit("Imported '${project.name}'")
+            }.onFailure { _messages.emit("Import failed: ${it.message}") }
         }
     }
 
@@ -957,7 +959,7 @@ class EditorViewModel(
             runCatching {
                 withContext(Dispatchers.IO) {
                     val project = com.ugse.studio.core.ProjectCodec.fromJson(
-                        com.ugse.studio.core.JsonParser.parse(file.readText())
+                        com.ugse.studio.core.JsonParser.parseObject(file.readText())
                     )
                     store.save(project)
                     store.load(project.id)
@@ -965,8 +967,8 @@ class EditorViewModel(
             }.onSuccess { project ->
                 withContext(Dispatchers.IO) { indexProject(project, touchOpened = true) }
                 openProject(project.id)
-                messages.emit("Imported '${project.name}'")
-            }.onFailure { messages.emit("Import failed: ${it.message}") }
+                _messages.emit("Imported '${project.name}'")
+            }.onFailure { _messages.emit("Import failed: ${it.message}") }
         }
     }
 
@@ -990,11 +992,11 @@ class EditorViewModel(
             }
             outcome.onSuccess { ref ->
                 save(silent = true)
-                messages.emit("Imported ${ref.name}")
+                _messages.emit("Imported ${ref.name}")
                 onDone(ref)
             }.onFailure { e ->
                 _state.update { it.copy(error = "Import failed: ${e.message}") }
-                messages.emit("Import failed: ${e.message}")
+                _messages.emit("Import failed: ${e.message}")
                 onDone(null)
             }
         }
@@ -1005,10 +1007,10 @@ class EditorViewModel(
             val asset = _state.value.project?.asset(assetId) ?: return false
             val source = store.assetPath(projectId, asset.path) ?: return false
             source.inputStream().use { input -> target.outputStream().use { input.copyTo(it) } }
-            messages.tryEmit("Exported ${asset.name}")
+            _messages.tryEmit("Exported ${asset.name}")
             true
         }.getOrElse {
-            messages.tryEmit("Export failed: ${it.message}")
+            _messages.tryEmit("Export failed: ${it.message}")
             false
         }
     }
@@ -1022,8 +1024,8 @@ class EditorViewModel(
                     mutate(change = { project -> project.copy(assets = project.assets + ref) })
                     ref
                 }
-            }.onSuccess { save(silent = true); messages.emit("Added ${it.name}") }
-                .onFailure { messages.emit("Could not add image: ${it.message}") }
+            }.onSuccess { save(silent = true); _messages.emit("Added ${it.name}") }
+                .onFailure { _messages.emit("Could not add image: ${it.message}") }
         }
     }
 

@@ -180,7 +180,12 @@ fun Editor2DScreen(
                         console = console,
                         onToolChange = { tool = it },
                         onFps = { fps = it },
-                        onDock = { dock = it }
+                        onDock = { dock = it },
+                        onStop = {
+                            playing = false
+                            paused = false
+                            console.log("log", "Stopped")
+                        }
                     )
                 }
                 Column(Modifier.width(310.dp).fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -215,7 +220,12 @@ fun Editor2DScreen(
                     console = console,
                     onToolChange = { tool = it },
                     onFps = { fps = it },
-                    onDock = { dock = it }
+                    onDock = { dock = it },
+                    onStop = {
+                        playing = false
+                        paused = false
+                        console.log("log", "Stopped")
+                    }
                 )
             }
             Column(Modifier.height(250.dp).fillMaxWidth()) {
@@ -276,7 +286,8 @@ private fun ViewportArea(
     console: EditorConsole,
     onToolChange: (Editor2DTool) -> Unit,
     onFps: (Float) -> Unit,
-    onDock: (String) -> Unit
+    onDock: (String) -> Unit,
+    onStop: () -> Unit
 ) {
     val app = UgseApplication.instance
     val prefs = app.preferences
@@ -302,11 +313,9 @@ private fun ViewportArea(
                 onLog = { level, message -> console.log(level, message) },
                 onHudText = { name, text -> console.hud[name] = text },
                 onSceneChange = { },
-                onQuitToMenu = {
-                    console.log("log", "Game quit to menu")
-                    playing = false
-                    paused = false
-                }
+                // Leaving the game is a state change owned by Editor2DScreen:
+                // the viewport asks for it, it does not mutate play state itself.
+                onQuitToMenu = onStop
             )
         } else {
             Scene2DViewport(

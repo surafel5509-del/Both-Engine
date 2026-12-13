@@ -7,6 +7,7 @@ import android.util.AttributeSet
 import android.view.KeyEvent
 import android.view.MotionEvent
 import com.ugse.studio.engine.InputState
+import com.ugse.studio.engine.ObjectRuntime
 import com.ugse.studio.engine.World
 import com.ugse.studio.engine.gl.SceneRenderer
 import com.ugse.studio.model.Vec2

@@ -160,6 +160,9 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
             )
             return@Column
         }
+        // Non-null snapshot: the early return above guarantees it, but the
+        // property is read again inside lambdas below where that fact is lost.
+        val openProject = project
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.weight(1f)) { SearchField(query, { query = it }, "Search assets") }
@@ -208,7 +211,7 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
                 items(visible, key = { it.id }) { asset ->
                     AssetCard(
                         asset = asset,
-                        projectId = project.id,
+                        projectId = openProject.id,
                         onOpen = { previewTarget = asset },
                         onRename = { renameTarget = asset },
                         onDelete = { deleteTarget = asset },
@@ -241,7 +244,7 @@ fun AssetsScreen(editor: EditorViewModel, onOpenStore: () -> Unit) {
     }
 
     previewTarget?.let { asset ->
-        AssetPreviewDialog(asset, project.id, onDismiss = { previewTarget = null })
+        AssetPreviewDialog(asset, openProject.id, onDismiss = { previewTarget = null })
     }
 }
 

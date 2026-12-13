@@ -150,9 +150,21 @@ jobs:
           {
             echo "Gradle build failed for \`$GITHUB_SHA\` on $GITHUB_REF_NAME."
             echo
+            if grep -q '^e: ' build.log; then
+              echo "**Compiler errors** ($(grep -c '^e: ' build.log) total, grouped by file):"
+              echo
+              echo '```'
+              grep '^e: ' build.log \
+                | sed -E 's#^e: file://[^/]*/Both-Engine/##' \
+                | sort -u \
+                | head -n 120
+              echo '```'
+            fi
+            echo
+            echo '**Gradle failure summary:**'
+            echo
             echo '```'
-            grep -E '^(e: |w: .*error)|error:|FAILURE:|What went wrong' -A 3 build.log \
-              | head -n 60 || tail -n 40 build.log || echo "no log captured"
+            sed -n '/What went wrong/,/^\* Try/p' build.log | head -n 40 || true
             echo '```'
           } > report.md
           cat report.md

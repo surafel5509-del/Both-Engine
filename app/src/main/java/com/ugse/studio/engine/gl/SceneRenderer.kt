@@ -60,7 +60,14 @@ class SceneRenderer(
         /** Bitmap for an asset id, or null when missing/undecodable. */
         fun bitmap(assetId: String, maxSize: Int = 2048): Bitmap?
         fun material(id: String?): Material?
-        fun findMaterialIn(world: World, id: String?): Material?
+
+        /**
+         * Material for a mesh. Never null: a missing material falls back to the
+         * project default, so the draw path needs no null checks per vertex
+         * batch. [material] alone stays nullable because "is there a material?"
+         * is a meaningful question elsewhere.
+         */
+        fun findMaterialIn(world: World, id: String?): Material
     }
 
     enum class RenderQuality(
@@ -198,7 +205,7 @@ class SceneRenderer(
         val cam3Comp = camera3?.definition?.component<Camera3D>()
         val camera2 = world.camera2D()
         val cam2Comp = camera2?.definition?.component<Camera2D>()
-        val has3D = world.meshObjects().isNotEmpty() || scene.dimension == "3d" || cam3 != null
+        val has3D = world.meshObjects().isNotEmpty() || scene.dimension == "3d" || camera3 != null
         val has2D = world.spriteObjects().isNotEmpty() || world.tilemaps().isNotEmpty()
 
         val clear = cam3Comp?.clearColor ?: cam2Comp?.backgroundColor ?: Rgba(0.06f, 0.07f, 0.09f, 1f)
@@ -267,7 +274,13 @@ class SceneRenderer(
 
     // ----------------------------------------------------------------- 3D pass
 
-    private fun sunRotation(world: World, sun: ObjectRuntime): Vec3 = sun.rotation
+    /**
+     * Directional light direction, taken from the rotation of the object that
+     * owns the light (a [Light] component stores colour and intensity only).
+     */
+    private fun sunRotation(world: World, sun: Light): Vec3 =
+        world.objects.firstOrNull { it.definition.component<Light>() === sun }?.rotation
+            ?: Vec3(-45f, 35f, 0f)
 
     private fun sceneSun(world: World): Light? =
         world.lights().mapNotNull { it.definition.component<Light>() }
@@ -413,7 +426,7 @@ class SceneRenderer(
         val transparent = ArrayList<ObjectRuntime>()
         for (rt in world.meshObjects()) {
             val mesh = rt.definition.component<MeshRenderer>() ?: continue
-            val mat = assets.findMaterialIn(world, mesh.materialId)
+            val mat: Material = assets.findMaterialIn(world, mesh.materialId)
             if (mat.opacity < 1f || mat.alphaMode == "transparent") transparent.add(rt) else opaque.add(rt)
         }
         transparent.sortByDescending { it.position.distanceTo(eye) }
@@ -426,7 +439,7 @@ class SceneRenderer(
 
     private fun drawMeshObject(world: World, rt: ObjectRuntime, program: ShaderProgram, eye: Vec3) {
         val meshComp = rt.definition.component<MeshRenderer>() ?: return
-        val material = assets.findMaterialIn(world, meshComp.materialId)
+        val material: Material = assets.findMaterialIn(world, meshComp.materialId)
         val model = Mat4.trs(rt.position, rt.rotation, rt.scale)
         program.setMat4("uModel", model.m)
         program.setMat4("uNormalMatrix", model.normalMatrix().m)
@@ -580,9 +593,15 @@ class SceneRenderer(
         for (rt in sprites) drawSprite(world, rt, program, viewProjection)
     }
 
-    private fun sortingOrder(rt: ObjectRuntime): Int =
-        rt.definition.component<SpriteRenderer>()?.sortingOrder
-            ?: rt.definition.component<AnimatedSprite>()?.sortingOrder ?: 0
+    private fun sortingOrder(rt: ObjectRuntime): Int {
+        // An object can carry either renderer; Kotlin cannot infer a common type
+        // across the two different components, so read each explicitly.
+        val sprite = rt.definition.component<SpriteRenderer>()
+        if (sprite != null) return sprite.sortingOrder
+        val animated = rt.definition.component<AnimatedSprite>()
+        if (animated != null) return animated.sortingOrder
+        return 0
+    }
 
     private fun drawSprite(world: World, rt: ObjectRuntime, program: ShaderProgram, vp: Mat4) {
         val sprite = rt.definition.component<SpriteRenderer>()
