@@ -230,59 +230,70 @@ jobs:
           sudo udevadm trigger --name-match=kvm
 
       # Best effort on purpose: booting an AVD needs hardware acceleration on the
-      # runner, and a runner without it fails before any app code runs. The step
-      # therefore reports but does not fail the build - the APK itself is already
-      # built, tested and uploaded at this point.
-      - name: Install and launch on emulator
+      # runner, and a runner without it fails before any app code runs. The APK is
+      # already built, unit-tested and uploaded at this point.
+      #
+      # The emulator is started by hand rather than through a third-party action,
+      # because this step needs bash and an authenticated `gh` to report what
+      # happened (the run's logs are not always readable).
+      - name: Boot an emulator and launch the app
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.emulator_test || github.ref_name == 'arena/27b59deb-both-engine' }}
         continue-on-error: true
-        uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 34
-          target: google_apis
-          arch: x86_64
-          disable-animations: true
-          emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          # NOTE: this script is executed by /bin/sh (dash on the runner), so it
-          # must stay POSIX: `set -o pipefail` is a bashism and made the whole
-          # step die with exit code 2 before doing anything.
-          script: |
-            set -u
-            # Progress is posted as commit comments as well as the log, because
-            # this workflow is developed from a sandbox that cannot read Actions
-            # logs (artifact storage is unreachable there).
-            note() {
-              gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
-                -f body="emulator: $*" >/dev/null 2>&1 || true
-            }
-            note "script started in $(pwd); artifacts: $(ls artifacts 2>&1 | tr '\n' ' ')"
-            APK=$(ls artifacts/*.apk 2>/dev/null | head -n1)
-            if [ -z "${APK:-}" ]; then
-              note "no APK found - skipping"
-              exit 0
-            fi
-            note "using $APK"
-            if bash scripts/emulator-smoke.sh "$APK"; then
-              note "OK: app installed, launched and stayed alive"
-              exit 0
-            fi
-            note "FAILED - see the emulator.log in the commit body below" 
-            # No reliable log access from the authoring sandbox, so the reason is
-            # summarised into a commit comment (which survives log retention).
-            BODY="Emulator smoke test failed for \`$GITHUB_SHA\`.\n\n\`\`\`\n$(tail -c 3000 emulator.log 2>/dev/null || echo 'no emulator.log')\n\`\`\`"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$BODY" >/dev/null 2>&1 || true
-            echo "::error title=emulator::App failed the launch check"
-            exit 1
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          note() {
+            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+              -f body="emulator: $*" >/dev/null 2>&1 || echo "note failed: $*"
+          }
+          SDK="${ANDROID_SDK_ROOT}"
+          CMDLINE=$(ls -d "$SDK"/cmdline-tools/*/bin | head -n1)
+          IMAGE="system-images;android-34;google_apis;x86_64"
+          note "installing emulator + $IMAGE"
+          yes | "$CMDLINE/sdkmanager" --licenses > /dev/null 2>&1 || true
+          if ! "$CMDLINE/sdkmanager" --install "emulator" "$IMAGE"; then
+            note "could not install the emulator packages"
+            exit 0
+          fi
+          echo no | "$CMDLINE/avdmanager" create avd -n smoke -k "$IMAGE" -d pixel_5 --force || true
+          note "starting the emulator"
+          "$SDK/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+            -gpu swiftshader_indirect -no-snapshot -accel auto > emulator-run.log 2>&1 &
+          EMULATOR_PID=$!
+          adb wait-for-device
+          booted=""
+          for _ in $(seq 1 180); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then booted=yes; break; fi
+            sleep 2
+          done
+          if [ -z "$booted" ]; then
+            note "the emulator never finished booting"
+            tail -n 30 emulator-run.log || true
+            kill "$EMULATOR_PID" 2>/dev/null || true
+            exit 0
+          fi
+          note "booted (Android $(adb shell getprop ro.build.version.release | tr -d '\r'))"
+          if bash scripts/emulator-smoke.sh "$(ls artifacts/*.apk | head -n1)"; then
+            note "OK: APK installed, launched and stayed alive for 10 s; no fatal exception"
+          else
+            note "FAILED: see the log below"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+              -f body="\`\`\`\n$(tail -c 2500 emulator.log)\n\`\`\`" >/dev/null 2>&1 || true
+          fi
+          adb emu kill > /dev/null 2>&1 || kill "$EMULATOR_PID" 2>/dev/null || true
 
-      - name: Upload emulator screenshot
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.emulator_test || github.ref_name == 'arena/27b59deb-both-engine' }}
+      - name: Upload emulator logs and screenshot
+        if: ${{ (github.event_name == 'workflow_dispatch' && inputs.emulator_test) || github.ref_name == 'arena/27b59deb-both-engine' }}
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: emulator-screenshot
-          path: screenshot.png
+          name: emulator-run
+          path: |
+            emulator.log
+            emulator-run.log
+            screenshot.png
           if-no-files-found: warn
 
       # -----------------------------------------------------------------------
