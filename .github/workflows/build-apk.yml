@@ -269,8 +269,15 @@ jobs:
             exit 0
           fi
           note "adb: $(command -v adb || echo missing); emulator: $(command -v emulator || echo missing)"
-          echo no | "$CMDLINE/avdmanager" create avd -n smoke -k "$IMAGE" -d pixel_5 --force || true
-          note "starting the emulator"
+          echo no | "$CMDLINE/avdmanager" create avd -n smoke -k "$IMAGE" --force \
+            > avdmanager.log 2>&1 || true
+          if ! emulator -list-avds | grep -qx smoke; then
+            note "the AVD could not be created"
+            note_file avdmanager.log "avdmanager log"
+            note "avds: $(emulator -list-avds 2>&1 | tr '\n' '|')"
+            exit 0
+          fi
+          note "AVD created; starting the emulator"
           emulator -avd smoke -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -no-snapshot -accel auto > emulator-run.log 2>&1 &
           EMULATOR_PID=$!
