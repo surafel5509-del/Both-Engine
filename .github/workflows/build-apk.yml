@@ -237,30 +237,25 @@ jobs:
           target: google_apis
           arch: x86_64
           disable-animations: true
+          emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
-            set -e
+            set -uo pipefail
             APK=$(ls artifacts/*.apk | head -n1)
-            echo "Installing $APK"
-            adb install -r "$APK"
-            adb logcat -c
-            adb shell am start -n com.ugse.studio.debug/com.ugse.studio.MainActivity
-            sleep 25
-            # The process must still be alive: a crash on launch fails the run.
-            PID=$(adb shell pidof com.ugse.studio.debug || true)
-            if [ -z "$PID" ]; then
-              echo "::error::The app is not running - it crashed on launch."
-              adb logcat -d | tail -n 300
-              exit 1
+            echo "Using $APK"
+            chmod +x scripts/emulator-smoke.sh
+            if scripts/emulator-smoke.sh "$APK"; then
+              echo "::notice title=emulator::App installed, launched and stayed alive"
+              exit 0
             fi
-            echo "App is running with pid $PID"
-            adb exec-out screencap -p > screenshot.png
-            # Any uncaught exception from our own package is a failure.
-            if adb logcat -d | grep -E "FATAL EXCEPTION|AndroidRuntime.*com\.ugse\.studio"; then
-              echo "::error::A crash was logged."
-              exit 1
-            fi
-            adb shell am force-stop com.ugse.studio.debug
+            # No reliable log access from the authoring sandbox, so the reason is
+            # summarised into a commit comment (which survives log retention).
+            BODY="Emulator smoke test failed for \`$GITHUB_SHA\`.\n\n\`\`\`\n$(tail -c 3000 emulator.log 2>/dev/null || echo 'no emulator.log')\n\`\`\`"
+            gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -f body="$BODY" >/dev/null 2>&1 || true
+            echo "::error title=emulator::App failed the launch check"
+            exit 1
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Upload emulator screenshot
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.emulator_test || github.ref_name == 'arena/27b59deb-both-engine' }}
