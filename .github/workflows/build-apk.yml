@@ -38,6 +38,8 @@ concurrency:
 
 permissions:
   contents: write
+  issues: write
+  pull-requests: write
 
 env:
   COMPILE_SDK: "34"
@@ -127,39 +129,35 @@ jobs:
           echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
-      # TEMPORARY diagnostics: the sandbox cannot read Actions logs (blob
-      # storage is unreachable), so compile errors are pushed into the run's
-      # displayed name, which is readable through the API.
-      - name: Diagnose (debug APK)
-        id: diag
-        shell: bash
-        continue-on-error: true
-        run: |
-          ./gradlew :app:assembleDebug --no-daemon --console=plain > compile.log 2>&1
-          echo "gradle_exit=$?" >> "$GITHUB_OUTPUT"
-          grep -E '^e: |error:' compile.log | head -n 12 > errors.txt || true
-          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import re
-          lines = [l.strip() for l in open("errors.txt") if l.strip()]
-          text = " | ".join(lines)[:700]
-          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          print("errors=" + text)
-          EOF
-          cat errors.txt || true
-
-      - name: Show diagnosis
-        if: always()
-        shell: bash
-        run: |
-          MSG="${{ steps.diag.outputs.errors }}"
-          echo "::error title=compile::$MSG"
-
+      # The log is also kept locally so the failure step below can summarise it.
       - name: Assemble debug APK
         shell: bash
         env:
           VERSION_CODE: ${{ steps.version.outputs.code }}
           VERSION_NAME: ${{ steps.version.outputs.name }}
-        run: ./gradlew :app:assembleDebug --stacktrace --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --stacktrace --no-daemon --console=plain 2>&1 | tee build.log
+
+      # Turn a compiler failure into something reviewable: a commit comment with
+      # the error lines, plus the log tail. GitHub's own logs expire; this stays.
+      - name: Report build failure on the commit
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          {
+            echo "Gradle build failed for \`$GITHUB_SHA\` on $GITHUB_REF_NAME."
+            echo
+            echo '```'
+            grep -E '^(e: |w: .*error)|error:|FAILURE:|What went wrong' -A 3 build.log \
+              | head -n 60 || tail -n 40 build.log || echo "no log captured"
+            echo '```'
+          } > report.md
+          cat report.md
+          gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+            -F body=@report.md > /dev/null || echo "could not post the commit comment"
 
       - name: Unit tests (JUnit entry point of the behaviour suite)
         shell: bash
