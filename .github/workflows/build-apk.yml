@@ -53,18 +53,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Kotlin compiler
+      # The project's own bootstrap, i.e. exactly what a developer runs: it
+      # installs a JDK + kotlinc into ~/.ugse-toolchain (no Android SDK needed).
+      - name: Bootstrap JDK + Kotlin compiler
         shell: bash
-        run: |
-          curl -sSL --retry 3 -o kotlin.zip \
-            https://github.com/JetBrains/kotlin/releases/download/v2.0.20/kotlin-compiler-2.0.20.zip
-          unzip -q kotlin.zip -d "$HOME/kotlin"
-          echo "$HOME/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+        run: ./tools/bootstrap_toolchain.sh
 
       - name: Behaviour checks + static audit
         shell: bash
         run: |
-          export KOTLINC="$HOME/kotlin/kotlinc/bin/kotlinc"
           ./tools/run_checks.sh | tee checks.log
           python3 tools/audit_sources.py | tee audit.log
 
