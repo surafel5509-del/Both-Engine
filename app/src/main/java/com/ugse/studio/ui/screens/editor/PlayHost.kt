@@ -112,6 +112,15 @@ fun GameViewport(
         }.getOrNull()
     }
 
+    // One provider for the editor preview: it owns a bitmap LRU cache, so
+    // recreating it on every recomposition would re-decode every sprite.
+    val previewAssetProvider = remember(project.id) {
+        com.ugse.studio.engine.android.ProjectAssetProvider(
+            context, app.projectStore, project
+        )
+    }
+    LaunchedEffect(project) { previewAssetProvider.updateProject(project) }
+
     // Editor preview world (no scripts/gravity) when not playing.
     val previewWorld = remember(project.id, project.modified, sceneId, playing) {
         if (playing) null else World(project, sceneId ?: project.startScene?.id ?: "", World.Mode.EditorPreview)
@@ -136,6 +145,9 @@ fun GameViewport(
             onLog("log", "Play mode · scene '${session.world.scene.name}'")
         } else if (previewWorld != null) {
             view.showEditorOverlay = true
+            // Same provider contract as play mode: one per surface, refreshed when
+            // the project changes so newly imported sprites appear immediately.
+            view.assetProvider = previewAssetProvider
             view.setWorldSafe(previewWorld)
         }
     }
@@ -162,10 +174,9 @@ fun GameViewport(
                 UgseGlSurfaceView(ctx).apply {
                     setEGLContextClientVersion(3)
                     quality = SceneRenderer.RenderQuality.MEDIUM
-                    // One provider per surface: it owns the bitmap LRU cache.
-                    assetProvider = com.ugse.studio.engine.android.ProjectAssetProvider(
-                        ctx, app.projectStore, project
-                    )
+                    // The effect below installs the right provider (play session
+                    // or preview); start from the shared preview one.
+                    assetProvider = previewAssetProvider
                     // The AndroidView factory runs before LaunchedEffect; publish
                     // the view so the effect can attach the world.
                     surfaceView = this
