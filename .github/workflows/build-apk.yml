@@ -269,18 +269,46 @@ jobs:
             exit 0
           fi
           note "adb: $(command -v adb || echo missing); emulator: $(command -v emulator || echo missing)"
-          echo no | "$CMDLINE/avdmanager" create avd -n smoke -k "$IMAGE" --force \
-            > avdmanager.log 2>&1 || true
+          # avdmanager stops at an interactive "custom hardware profile?" prompt on
+          # a non-tty stdin, so the AVD is described directly instead.
+          AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$AVD_HOME/smoke.avd"
+          cat > "$AVD_HOME/smoke.ini" <<INI
+          avd.ini.encoding=UTF-8
+          path=$AVD_HOME/smoke.avd
+          path.rel=avd/smoke.avd
+          target=android-34
+          INI
+          cat > "$AVD_HOME/smoke.avd/config.ini" <<INI
+          AvdId=smoke
+          avd.ini.displayname=smoke
+          avd.ini.encoding=UTF-8
+          image.sysdir.1=system-images/android-34/google_apis/x86_64/
+          tag.id=google_apis
+          tag.display=Google APIs
+          abi.type=x86_64
+          hw.cpu.arch=x86_64
+          hw.cpu.ncore=4
+          hw.ramSize=2048
+          disk.dataPartition.size=2G
+          hw.gpu.enabled=yes
+          hw.gpu.mode=swiftshader_indirect
+          hw.lcd.width=1080
+          hw.lcd.height=1920
+          hw.lcd.density=420
+          hw.keyboard=yes
+          hw.mainKeys=no
+          hw.audioInput=no
+          hw.audioOutput=no
+          hw.sdCard=no
+          INI
           if ! emulator -list-avds | grep -qx smoke; then
-            note "the AVD could not be created"
-            note_file avdmanager.log "avdmanager log"
+            note "the AVD definition was not accepted"
             note "avds: $(emulator -list-avds 2>&1 | tr '\n' '|')"
+            note_file "$AVD_HOME/smoke.avd/config.ini" "avd config"
             exit 0
           fi
-          note "AVD created; starting the emulator"
-          emulator -avd smoke -no-window -no-audio -no-boot-anim \
-            -gpu swiftshader_indirect -no-snapshot -accel auto > emulator-run.log 2>&1 &
-          EMULATOR_PID=$!
+          note "AVD ready; starting the emulator"
           # Every wait needs a deadline: `adb wait-for-device` blocks forever if
           # the emulator process died, which would hang the job until its limit.
           if ! timeout 180 adb wait-for-device; then
