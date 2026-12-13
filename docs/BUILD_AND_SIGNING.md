@@ -162,7 +162,13 @@ The engine core is Android-free, so it is verified on any JVM:
 
 ```bash
 tools/bootstrap_toolchain.sh   # JDK + kotlinc into ~/.ugse-toolchain
-tools/run_checks.sh            # 95 behaviour checks, exit code 1 on failure
+tools/run_checks.sh            # static audit + 95 behaviour checks, exit 1 on failure
 ```
 
 This is the same suite `./gradlew :app:testDebugUnitTest` runs.
+
+`tools/run_checks.sh` first runs `tools/audit_sources.py`, a static audit that
+reads every Kotlin file and reports unresolved `com.ugse.studio` imports and
+named arguments a target does not declare. Because the UI layer needs the
+Android SDK, that audit is the only fast feedback available for it: run it alone
+with `tools/audit_sources.py` when you only touched Compose code.

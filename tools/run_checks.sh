@@ -10,6 +10,13 @@ if [[ ! -x "$KOTLINC" ]]; then
   echo "kotlinc not found at $KOTLINC - run tools/bootstrap_toolchain.sh first" >&2
   exit 2
 fi
+# Static audit first: cheap, and it catches broken imports / renamed parameters
+# that only a full Android build would otherwise report.
+if [[ -x tools/audit_sources.py ]]; then
+  python3 tools/audit_sources.py --quiet \
+    || { echo "static audit failed - run tools/audit_sources.py for details" >&2; exit 1; }
+fi
+
 OUT="${OUT:-build/checks}"
 mkdir -p "$OUT"
 "$KOTLINC" \

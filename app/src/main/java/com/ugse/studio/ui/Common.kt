@@ -95,7 +95,16 @@ fun Panel(
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Composable () -> Unit)? = null) {
+fun SectionTitle(
+    text: String,
+    modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
+    // The last declared parameter is the trailing content, so Kotlin accepts
+    // `SectionTitle("Physics") { Chip(...) }` as well as passing `trailing =`
+    // explicitly. Inspector and settings screens use both forms.
+    content: (@Composable () -> Unit)? = null
+) {
+    val action = trailing ?: content
     Row(
         modifier.fillMaxWidth().padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -106,7 +115,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, trailing: (@Compos
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.weight(1f))
-        trailing?.invoke()
+        action?.invoke()
     }
 }
 

@@ -60,8 +60,14 @@ any machine with a JDK.
 
 ```bash
 tools/bootstrap_toolchain.sh    # downloads a JDK + kotlinc (one time)
-tools/run_checks.sh             # compiles + runs 95 behaviour checks
+tools/run_checks.sh             # static audit + 95 behaviour checks
+tools/audit_sources.py          # on its own: broken imports / renamed parameters
 ```
+
+`tools/audit_sources.py` is a conservative static audit of all 60 Kotlin files.
+It is not a compiler, but it catches the two mistakes that otherwise only show
+up after a full Android build: imports of symbols nobody declares, and calls
+passing a named argument the target does not have.
 
 Expected: `95 passed, 0 failed`. These checks exercise the JSON codec, project
 format round-tripping, the project store (including zip-slip and size limits),
