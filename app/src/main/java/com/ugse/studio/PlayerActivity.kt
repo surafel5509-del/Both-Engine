@@ -184,6 +184,7 @@ private fun PlayerScreen(project: Project, sceneId: String?, onExit: () -> Unit)
                         override fun onScreenShake(strength: Float, duration: Float) {}
                         override fun onQuitRequested() = onExit()
                     }
+                    frameHook = { _, _ -> session.endFrame() }
                     setWorldSafe(session.world)
                 }
             }

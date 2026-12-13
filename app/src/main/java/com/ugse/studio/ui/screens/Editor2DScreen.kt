@@ -302,7 +302,11 @@ private fun ViewportArea(
                 onLog = { level, message -> console.log(level, message) },
                 onHudText = { name, text -> console.hud[name] = text },
                 onSceneChange = { },
-                onQuitToMenu = { }
+                onQuitToMenu = {
+                    console.log("log", "Game quit to menu")
+                    playing = false
+                    paused = false
+                }
             )
         } else {
             Scene2DViewport(

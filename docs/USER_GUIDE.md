@@ -92,14 +92,23 @@ delete. Category filters and per-asset size.
 
 ### Build & export
 
-1. **Generate project** — writes a complete Gradle project and zips it. **Save
-   zip** hands it to the system picker.
-2. **Upload & build** — sends that zip to a build server URL you enter and
-   downloads the APK it returns. The server log is shown verbatim; a failure is
-   reported as a failure.
+Open with **Build** in the editor top bar or from the dashboard. Three tabs:
 
-Build history records every export/build with type, variant, duration, output
-path and message.
+1. **Android project** — writes a complete Gradle project (engine sources,
+   `project.json`, every imported asset) and zips it. *Generate and share zip*
+   hands the zip to the system share sheet; *Write to app storage* keeps it on
+   the device. Building the APK from that project needs the Android SDK, so it
+   happens on a desktop machine — the screen says so instead of pretending.
+2. **Build server** — uploads the same zip to a build server URL you enter,
+   then downloads the APK the server returns and offers to share it. The server
+   log is shown verbatim; a failure is reported as a failure. Plain `http://` is
+   only accepted for a loopback/emulator host.
+3. **History** — every export/build for the project, with type, variant, time,
+   success, output path and the message or server log. Finished zips/APKs can be
+   shared straight from a row.
+
+The screen needs the `INTERNET` permission for the optional server upload; no
+other network call is made.
 
 ### Settings
 
@@ -129,7 +138,11 @@ own version with **Build → Generate project**.
 | `W A S D` / arrows | Movement axis |
 | `Space` | Jump |
 | `J` / tap | Fire / primary action |
-| `Esc` | Stop play mode |
+| `Esc` | Leave the game (stop play mode in the editor, exit in a player) |
+
+Every key press also reaches scripts as `onKey`, so a game can bind extra keys:
+`fun onKey(key) { if (key == "e") ... }`. A gamepad's A button arrives as
+`jump` and B as `action`. See [SCRIPTING.md](SCRIPTING.md).
 
 ## Data and privacy
 

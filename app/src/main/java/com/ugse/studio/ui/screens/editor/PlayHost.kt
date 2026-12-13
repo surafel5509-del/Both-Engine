@@ -141,6 +141,9 @@ fun GameViewport(
             view.showEditorOverlay = false
             view.assetProvider = session.assetProvider
             view.setWorldSafe(session.world)
+            // Input events and scene switches are driven by the session once per
+            // frame; without this hook touch buttons and loadScene did nothing.
+            view.frameHook = { _, _ -> session.endFrame() }
             session.start()
             onLog("log", "Play mode · scene '${session.world.scene.name}'")
         } else if (previewWorld != null) {
@@ -148,6 +151,7 @@ fun GameViewport(
             // Same provider contract as play mode: one per surface, refreshed when
             // the project changes so newly imported sprites appear immediately.
             view.assetProvider = previewAssetProvider
+            view.frameHook = null
             view.setWorldSafe(previewWorld)
         }
     }

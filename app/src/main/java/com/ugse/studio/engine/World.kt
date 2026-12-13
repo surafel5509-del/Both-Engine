@@ -89,8 +89,33 @@ class World(
     var pendingSceneSwitch: String? = null
         private set
 
+    /** Clears the per-frame input flags at the end of a frame. */
+    fun endInputFrame() {
+        input.endFrame()
+    }
+
+    /**
+     * Drops this frame's input flags without dispatching them. Used while the
+     * game is paused: `update()` returns early, so press flags would otherwise
+     * pile up and fire all at once on resume.
+     */
+    fun clearInputFrame() {
+        input.endFrame()
+    }
+
     /** Latency (seconds) for spawned-object cleanup and self-destroy. */
     private var startEmitted = false
+
+    /**
+     * Marks `onStart` as already dispatched.
+     *
+     * A host that dispatches start for itself (the play session does, so scripts
+     * exist before the first frame) calls this; otherwise [update] would fire
+     * every `onStart` a second time on the first frame.
+     */
+    fun markStarted() {
+        startEmitted = true
+    }
 
     init {
         reset()
@@ -244,6 +269,11 @@ class World(
             events.drain()
         }
 
+        // Input events are dispatched after every object updated, so a handler
+        // sees the same frame's physics step, and before the host clears the
+        // per-frame flags.
+        if (mode == Mode.Play) dispatchInputEvents()
+
         // Physics runs on a fixed step so behaviour is identical on 30, 60 and
         // 120 Hz displays.
         physicsAccumulator += dt
@@ -264,6 +294,32 @@ class World(
         applySceneSwitch()
         updateCameraFollow(dt)
         stats.endFrame(objects.size)
+    }
+
+    /**
+     * Raises `onKey`, `onTouch` and `onButton` for everything that happened
+     * this frame.
+     *
+     * Who gets what: a virtual touch button's own script receives the press as
+     * `onButton` (so a button can be wired to a script without knowing object
+     * ids), and every script sees the press globally as well. Keyboard presses
+     * are always global - a keyboard key does not belong to an object.
+     */
+    private fun dispatchInputEvents() {
+        val host = behaviourHost ?: return
+        for (key in input.justPressedKeys()) host.dispatchGlobalEvent("onKey", key)
+        for ((_, p) in input.touchesJustDown) host.dispatchTouch(p.x, p.y)
+        for (action in input.justPressedButtons()) {
+            // The button's own script gets a targeted event, everything else
+            // (a game manager listening for "jump") gets the global one - and
+            // never both, so one press runs one handler.
+            val owners = uiObjects().filter { obj ->
+                val btn = obj.definition.component<com.ugse.studio.model.UiTouchButton>()
+                btn != null && btn.action.equals(action, ignoreCase = true)
+            }
+            for (obj in owners) host.dispatchEvent(obj, "onButton", action)
+            host.dispatchGlobalEvent("onButton", action, owners.mapTo(HashSet()) { it.id })
+        }
     }
 
     private var physicsAccumulator = 0f
@@ -560,6 +616,12 @@ class InputState {
     fun wasKeyPressed(name: String) = keysJustPressed.contains(name.lowercase())
     fun heldAction(action: String) = held.contains(action)
 
+    /** Keys pressed this frame, for `onKey` dispatch. */
+    fun justPressedKeys(): List<String> = keysJustPressed.toList()
+
+    /** Virtual buttons pressed this frame, for `onButton` dispatch. */
+    fun justPressedButtons(): List<String> = held.filter { it.lowercase() in keysJustPressed }
+
     fun touchDown(id: Int, p: Vec2) {
         touchesDown[id] = p
         touchesJustDown.add(id to p)
@@ -663,4 +725,20 @@ interface BehaviourHost {
     /** Fires a graph event node (`onTouch`, `onKey`, `onButton`, `onTimer`). */
     fun dispatchEvent(obj: ObjectRuntime, nodeType: String, arg: String)
     fun reload()
+
+    /**
+     * Fires an input event on every script/graph, not just one object's.
+     *
+     * Input is global: a keyboard press does not belong to an object, so the
+     * host fans it out to every instance that defines the handler. A host that
+     * does not run scripts can leave the default no-op. [except] names objects
+     * that already received the event directly, so nothing fires twice.
+     */
+    fun dispatchGlobalEvent(nodeType: String, arg: String, except: Set<String> = emptySet()) {}
+
+    /**
+     * `onTouch(x, y)` in screen pixels. Hosts that only understand the
+     * coordinate-less form still get the event.
+     */
+    fun dispatchTouch(x: Float, y: Float) { dispatchGlobalEvent("onTouch", "") }
 }

@@ -123,15 +123,28 @@ class HeadlessSession(val project: Project, sceneId: String? = null) {
         world.behaviourHost = scripts
         scripts.reload()
         for (o in world.objects.toList()) scripts.dispatchStart(o)
+        // Mirrors GameSession.start(): start runs here, not again on frame one.
+        world.markStarted()
     }
 
+    /**
+     * Advances [seconds] in [fps] frames, mirroring what the GL host does each
+     * frame: update, then clear the per-frame input flags.
+     */
     fun step(seconds: Float, fps: Int = 60) {
         val dt = 1f / fps
         var t = 0f
         while (t < seconds) {
             world.update(dt)
+            world.endInputFrame()
             t += dt
         }
+    }
+
+    /** Runs exactly one frame, as the renderer does. */
+    fun frame(dt: Float = 1f / 60f) {
+        world.update(dt)
+        world.endInputFrame()
     }
 
     fun objectNamed(name: String): ObjectRuntime? = world.find(name)

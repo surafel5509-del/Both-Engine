@@ -63,6 +63,9 @@ class GameSession(
     private var shakeTime = 0f
     private var currentObject: ObjectRuntime? = null
 
+    /** Scene that was running last frame, used to notice a requested switch. */
+    private var lastSceneId: String? = null
+
     var paused: Boolean = false
         private set
 
@@ -75,10 +78,13 @@ class GameSession(
     }
 
     fun start() {
+        lastSceneId = world.scene.id
         world.reset()
         scripts.reload()
         world.behaviourHost = scripts
         for (o in world.objects.toList()) scripts.dispatchStart(o)
+        // The world would otherwise fire onStart again on its first update.
+        world.markStarted()
         listener.onLog("log", "Playing scene '${world.scene.name}' (${world.objects.size} objects)")
     }
 
@@ -105,30 +111,8 @@ class GameSession(
         world.reset()
         world.behaviourHost = scripts
         for (o in world.objects.toList()) scripts.dispatchStart(o)
+        world.markStarted()
         listener.onLog("log", "Scene restarted")
-    }
-
-    /** Called by the renderer each frame for global input events. */
-    fun pumpInputEvents() {
-        val input = world.input
-        for (key in listOf("space", "w", "a", "s", "d", "jump", "fire")) {
-            if (input.wasKeyPressed(key)) scripts.dispatchGlobalEvent("onKey", key)
-        }
-        if (input.touchesJustDown.isNotEmpty()) scripts.dispatchGlobalEvent("onTouch", "")
-        val pressed = input.held.filter { input.wasKeyPressed(it) }
-        if (pressed.isNotEmpty()) {
-            world.objects.firstOrNull()?.let { first ->
-                for (action in pressed) scripts.dispatchEvent(first, "onButton", action)
-            }
-        }
-    }
-
-    /** Applies HUD text overrides requested by scripts/UI actions. */
-    fun applyTextRequests() {
-        for ((name, text) in scripts.drainTextRequests()) {
-            val target = world.byNameLike(name).firstOrNull() ?: continue
-            listener.onHudText(target.name, text)
-        }
     }
 
     private fun handleEvent(event: GameEventBus.Event) {
@@ -204,11 +188,13 @@ class GameSession(
      */
     fun switchScene(sceneId: String, announce: Boolean = true) {
         val target = project.scene(sceneId) ?: return
+        lastSceneId = target.id
         audio.stopAll()
         world.switchTo(target.id)
         scripts.reload()
         world.behaviourHost = scripts
         for (o in world.objects.toList()) scripts.dispatchStart(o)
+        world.markStarted()
         if (announce) listener.onLog("log", "Loaded scene '${target.name}'")
         listener.onSceneChange(target.id)
     }
@@ -217,6 +203,25 @@ class GameSession(
         // Restart means "reload the scene we are in", not "go back to the first".
         switchScene(world.scene.id, announce = false)
         listener.onLog("log", "Scene restarted")
+    }
+
+    /**
+     * Called by the host after every frame.
+     *
+     * A script's `loadScene` only queues the switch on the world (it must not
+     * rebuild the object list while that object's `onUpdate` is running), so the
+     * session applies it here and recompiles the scripts for the new scene.
+     *
+     * Input events are *not* dispatched here: [World.update] raises `onKey`,
+     * `onTouch` and `onButton` itself, so every host (editor, exported player,
+     * headless checks) behaves identically.
+     */
+    fun endFrame() {
+        val pending = world.pendingSceneSwitch
+        if (pending != null && pending != lastSceneId) {
+            switchScene(pending)
+        }
+        lastSceneId = world.scene.id
     }
 
     override fun requestText(objectName: String, text: String) {

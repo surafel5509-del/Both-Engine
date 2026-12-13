@@ -94,6 +94,7 @@ object CoreChecks {
         assetTests()
         inGameUiTests()
         sceneSwitchTests()
+        inputDispatchTests()
         exportTests()
         return this
     }
@@ -1264,6 +1265,143 @@ object CoreChecks {
             world.switchTo(world.scene.id)
             Assert.equal("Level 2", world.scene.name)
             Assert.equal(3, world.objects.size)
+        }
+    }
+
+    // ---------------------------------------------------------------- input
+
+    /**
+     * Input reaches scripts through [World.update] itself, so the same code
+     * path runs in the editor, the exported player and these checks. These
+     * checks exist because the play session used to hold the only event pump
+     * and nothing called it - touch buttons and `onKey` were silently dead.
+     */
+    private fun inputDispatchTests() {
+        /** A project whose only object runs [source]; it also hosts the HUD text. */
+        fun inputProject(source: String): Project {
+            val script = com.ugse.studio.model.ScriptFile(id = "script-input", name = "Input", source = source)
+            val player = Objects.withScript(Objects.sprite("Player", 0f, 0f), script.id)
+            val scene = Scene(
+                objects = listOf(player, Objects.uiText("Hud", "-", 20f, 20f)),
+                gravity2d = Vec2.Zero
+            )
+            return Project(name = "Input", scenes = listOf(scene), scripts = listOf(script))
+        }
+
+        check("input: pressing a key fires onKey with the key name") {
+            val session = HeadlessSession(inputProject("""
+                fun onKey(key) { setText("Hud", "key:" + key) }
+            """.trimIndent()))
+            session.world.input.pressKey("Space")
+            session.frame()
+            Assert.equal("key:space", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: a tap fires onTouch with screen coordinates") {
+            val session = HeadlessSession(inputProject("""
+                fun onTouch(x, y) { setText("Hud", "touch:" + x + "," + y) }
+            """.trimIndent()))
+            session.world.input.touchDown(0, Vec2(120f, 45f))
+            session.frame()
+            Assert.equal("touch:120,45", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: onTouch fires once per tap, not once per frame") {
+            val session = HeadlessSession(inputProject("""
+                var taps = 0
+                fun onTouch(x, y) { taps = taps + 1 }
+                fun onUpdate(dt) { setText("Hud", "taps " + taps) }
+            """.trimIndent()))
+            session.world.input.touchDown(0, Vec2(5f, 5f))
+            session.frame()
+            session.frame()
+            Assert.equal("taps 1", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: a virtual button fires onButton on its own object and globally") {
+            val script = com.ugse.studio.model.ScriptFile(
+                id = "script-btn",
+                name = "Button",
+                source = """
+                    var presses = 0
+                    fun onButton(action) { presses = presses + 1 }
+                    fun onUpdate(dt) { setText("Hud", "presses " + presses) }
+                """.trimIndent()
+            )
+            // The script sits on the button object itself, which is how a
+            // designer wires a thumb control.
+            val button = Objects.withScript(Objects.touchButton("Jump", "jump"), script.id)
+            val scene = Scene(
+                objects = listOf(button, Objects.uiText("Hud", "-", 20f, 20f)),
+                gravity2d = Vec2.Zero
+            )
+            val project = Project(
+                name = "Buttons", scenes = listOf(scene), scripts = listOf(script)
+            )
+            val session = HeadlessSession(project)
+            session.world.input.held.add("jump")
+            session.world.input.pressKey("jump")
+            session.frame()
+            session.frame()
+            // Two frames: the first dispatches, the second renders the new text.
+            Assert.equal("presses 1", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: a script instance is not re-created every frame") {
+            // Regression: InstanceKey used to have no equals/hashCode, so the
+            // runtime re-instantiated each script every frame. Variables reset
+            // (top-level statements re-ran) and handlers fired several times.
+            val session = HeadlessSession(inputProject("""
+                var frames = 0
+                fun onUpdate(dt) { frames = frames + 1 }
+                fun onKey(key) { setText("Hud", "frames " + frames) }
+            """.trimIndent()))
+            session.frame()
+            session.frame()
+            session.frame()
+            session.world.input.pressKey("e")
+            session.frame()
+            // Four frames in, a single instance counts exactly four updates.
+            Assert.equal("frames 4", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: onStart runs exactly once, on the host's schedule") {
+            // Regression: GameSession.start() dispatches onStart, and World.update
+            // used to dispatch it again on the first frame.
+            val session = HeadlessSession(inputProject("""
+                var starts = 0
+                fun onStart() { starts = starts + 1 }
+                fun onUpdate(dt) { setText("Hud", "starts " + starts) }
+            """.trimIndent()))
+            session.frame()
+            session.frame()
+            Assert.equal("starts 1", session.objectNamed("Hud")!!.runtimeText)
+        }
+
+        check("input: press flags are cleared once the frame ends") {
+            val session = HeadlessSession(inputProject("""
+                fun onKey(key) { setText("Hud", "once") }
+            """.trimIndent()))
+            session.world.input.pressKey("e")
+            session.frame()
+            Assert.isFalse(session.world.input.wasKeyPressed("e"), "flag cleared after the frame")
+            Assert.isTrue(session.world.input.isKeyDown("e"), "key stays held until released")
+            session.world.input.releaseKey("e")
+            Assert.isFalse(session.world.input.isKeyDown("e"))
+        }
+
+        check("input: a paused game does not dispatch or cache presses") {
+            val session = HeadlessSession(inputProject("""
+                fun onKey(key) { setText("Hud", "pressed") }
+            """.trimIndent()))
+            session.world.paused = true
+            session.world.input.pressKey("e")
+            session.frame()
+            Assert.equal(null, session.objectNamed("Hud")!!.runtimeText)
+            session.world.paused = false
+            session.frame()
+            // The press was dropped while paused, so resuming does not replay it.
+            Assert.equal(null, session.objectNamed("Hud")!!.runtimeText)
         }
     }
 

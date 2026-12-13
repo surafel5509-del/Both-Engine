@@ -4,6 +4,7 @@ import android.content.Context
 import android.opengl.GLSurfaceView
 import android.os.SystemClock
 import android.util.AttributeSet
+import android.view.KeyEvent
 import android.view.MotionEvent
 import com.ugse.studio.engine.InputState
 import com.ugse.studio.engine.World
@@ -45,6 +46,13 @@ class UgseGlSurfaceView @JvmOverloads constructor(
     var showEditorOverlay: Boolean = false
     var selectedObjectId: String? = null
 
+    /**
+     * Called once per rendered frame after the world stepped and before the
+     * per-frame input flags are cleared. The play session applies scene
+     * switches here; the editor leaves it null.
+     */
+    @Volatile var frameHook: ((World, Float) -> Unit)? = null
+
     /** Editor camera orbit (used when there is no Camera3D in the scene). */
     @Volatile var editorCamDistance: Float = 12f
     @Volatile var editorCamYaw: Float = 35f
@@ -53,6 +61,13 @@ class UgseGlSurfaceView @JvmOverloads constructor(
 
     private var rendererInstance: Renderer? = null
     private val pendingTouches = ArrayList<TouchAction>()
+
+    /**
+     * Key presses seen on the UI thread, replayed on the GL thread at the start
+     * of the frame (`down` = pressed or released). The world is GL-thread only,
+     * so input never touches it directly.
+     */
+    private val pendingKeys = ArrayList<Pair<String, Boolean>>()
     private var lastSurfaceW = 1
     private var lastSurfaceH = 1
 
@@ -65,6 +80,10 @@ class UgseGlSurfaceView @JvmOverloads constructor(
     }
 
     init {
+        // Keyboard/controller input needs focus: a gamepad or a physical
+        // keyboard on a Chromebook only delivers events to a focused view.
+        isFocusable = true
+        isFocusableInTouchMode = true
         setEGLContextClientVersion(3)
         preserveEGLContextOnPause = false
         setEGLConfigChooser(8, 8, 8, 8, 24, 8)
@@ -124,6 +143,84 @@ class UgseGlSurfaceView @JvmOverloads constructor(
         return true
     }
 
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (event.repeatCount > 0) return true
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            // Escape leaves play mode: the host decides what "leaving" means
+            // (stop the game in the editor, finish the activity in a player).
+            callbacks?.onQuitRequested()
+            return true
+        }
+        val name = keyName(keyCode) ?: return super.onKeyDown(keyCode, event)
+        synchronized(pendingKeys) { pendingKeys.add(name to true) }
+        return true
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        val name = keyName(keyCode) ?: return super.onKeyUp(keyCode, event)
+        synchronized(pendingKeys) { pendingKeys.add(name to false) }
+        return true
+    }
+
+    /**
+     * Maps an Android key code to the name scripts use (`keyDown("space")`).
+     * Letter and digit keys map to their character, arrows to `left`/`right`/
+     * `up`/`down` - exactly the names physics already falls back to.
+     */
+    private fun keyName(keyCode: Int): String? = when (keyCode) {
+        KeyEvent.KEYCODE_SPACE -> "space"
+        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+        KeyEvent.KEYCODE_DPAD_UP -> "up"
+        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "enter"
+        // Escape and BACK are handled as "leave the game", not as input keys:
+        // consuming BACK would trap the player with no way out.
+        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> "shift"
+        KeyEvent.KEYCODE_TAB -> "tab"
+        KeyEvent.KEYCODE_BUTTON_A -> "jump"
+        KeyEvent.KEYCODE_BUTTON_B -> "action"
+        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ->
+            ('a' + (keyCode - KeyEvent.KEYCODE_A)).toString()
+        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
+            ('0' + (keyCode - KeyEvent.KEYCODE_0)).toString()
+        else -> null
+    }
+
+    private fun drainKeys(current: World) {
+        val actions: List<Pair<String, Boolean>>
+        synchronized(pendingKeys) {
+            if (pendingKeys.isEmpty()) return
+            actions = pendingKeys.toList()
+            pendingKeys.clear()
+        }
+        for ((name, down) in actions) {
+            if (down) {
+                current.input.pressKey(name)
+                // Holding a movement key steers the character the same way the
+                // on-screen stick does, so a keyboard-only device still plays.
+                applyKeyboardToAxis(current)
+            } else {
+                current.input.releaseKey(name)
+                applyKeyboardToAxis(current)
+            }
+        }
+    }
+
+    /** Arrow/WASD keys drive the movement axis when no finger is on the screen. */
+    private fun applyKeyboardToAxis(current: World) {
+        val input = current.input
+        // A thumb on the stick owns the axis; moving a key must not recentre it.
+        if (input.touchesDown.isNotEmpty()) return
+        var x = 0f
+        var y = 0f
+        if (input.isKeyDown("d") || input.isKeyDown("right")) x += 1f
+        if (input.isKeyDown("a") || input.isKeyDown("left")) x -= 1f
+        if (input.isKeyDown("w") || input.isKeyDown("up")) y += 1f
+        if (input.isKeyDown("s") || input.isKeyDown("down")) y -= 1f
+        input.axis = Vec2(x.coerceIn(-1f, 1f), y.coerceIn(-1f, 1f))
+    }
+
     private inner class Renderer : GLSurfaceView.Renderer {
         // AssetProvider is read through the surface's volatile field so the UI
         // thread can swap it (e.g. editor project -> play-mode provider) without
@@ -173,7 +270,15 @@ class UgseGlSurfaceView @JvmOverloads constructor(
             lastNanos = now
             val current = world ?: return
             drainTouches(current)
+            drainKeys(current)
             current.update(dt)
+            // The host gets a chance to act on the finished frame (it applies a
+            // scene switch a script queued), while the input flags are alive.
+            frameHook?.invoke(current, dt)
+            // Input press flags are per-frame: drop them even when no host is
+            // attached, otherwise a tap fires twice on a paused preview.
+            if (!current.paused) current.endInputFrame()
+            else current.clearInputFrame()
             handleEvents(current)
 
             val startRender = System.nanoTime()

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Files the studio is allowed to hand to another app through a content:// URI:
+  exported project zips and downloaded APKs live in the cache directory, so
+  sharing them needs no broad storage permission.
+-->
+<paths>
+    <cache-path name="export" path="export/" />
+    <cache-path name="apk" path="apk/" />
+    <cache-path name="shared" path="." />
+</paths>

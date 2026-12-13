@@ -6,7 +6,10 @@ keystore.properties
 *.jks
 *.keystore
 captures/
-build/
+# Gradle output only. A bare `build/` also hid
+# app/src/main/java/com/ugse/studio/ui/screens/build/, so BuildScreen.kt was
+# silently never committed and the app did not compile on a fresh clone.
+/build/
 .externalNativeBuild/
 .cxx/
 *.apk
@@ -25,6 +28,10 @@ build/
 # Test output
 reports/
 test-output/
+
+# Python bytecode (tools/*.py)
+__pycache__/
+*.pyc
 
 # Toolchain installed by tools/bootstrap_toolchain.sh (never committed)
 .ugse-toolchain/

@@ -60,20 +60,26 @@ any machine with a JDK.
 
 ```bash
 tools/bootstrap_toolchain.sh    # downloads a JDK + kotlinc (one time)
-tools/run_checks.sh             # static audit + 99 behaviour checks
+tools/run_checks.sh             # static audit + 107 behaviour checks
 tools/audit_sources.py          # on its own: broken imports / renamed parameters
 ```
+
+`tools/run_checks.sh` also fails if a `.kt`/`.xml` source file is matched by
+`.gitignore` (that silently hid `ui/screens/build/BuildScreen.kt` once, so a fresh
+clone did not compile), so "green" means "the tree you push is the tree that was
+checked".
 
 `tools/audit_sources.py` is a conservative static audit of all 60 Kotlin files.
 It is not a compiler, but it catches the two mistakes that otherwise only show
 up after a full Android build: imports of symbols nobody declares, and calls
 passing a named argument the target does not have.
 
-Expected: `99 passed, 0 failed`. These checks exercise the JSON codec, project
+Expected: `107 passed, 0 failed`. These checks exercise the JSON codec, project
 format round-tripping, the project store (including zip-slip and size limits),
 2D/3D physics, the script language, the graph runtime/compiler, in-game UI text
-binding and canvas scaling, scene switching, project export (including zip-slip
-rejection), every template and every sample game.
+binding and canvas scaling, scene switching, input dispatch (`onKey`, `onTouch`,
+`onButton`, one script instance per frame, `onStart` once per play), project
+export (including zip-slip rejection), every template and every sample game.
 
 Unit tests via Gradle: `./gradlew :app:testDebugUnitTest` runs the same suite
 through `EngineUnitTest`. Instrumented UI smoke test:
@@ -83,7 +89,9 @@ through `EngineUnitTest`. Instrumented UI smoke test:
 
 1. Launch → **Start creating**.
 2. Home → **Samples** → tap **Sample: 2D Platformer** → it opens in the 2D editor.
-3. Press **Play** in the top bar. Use the on-screen joystick and the **A** button.
+3. Press **Play** in the top bar. Use the on-screen joystick and the **A** button
+   (a hardware keyboard works too: WASD/arrows move, space jumps, keys reach
+   `onKey`).
 4. Press **Stop**, tap an object in the hierarchy, edit components in the inspector.
 5. **Build** (top bar) → **Generate project** → **Save zip** to share it, or
    configure a build server to receive an APK.

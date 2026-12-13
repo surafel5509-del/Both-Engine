@@ -18,15 +18,21 @@ class ScriptRuntime(
     private val scriptHost: ScriptHost
 ) : BehaviourHost {
 
-    class InstanceKey(val objectId: String, val scriptId: String)
+    /**
+     * Identity of one script instance.
+     *
+     * This must be a data class: `scripts` and `graphs` are keyed by it, and a
+     * key without `equals`/`hashCode` never matches an equal-but-new key. Before
+     * this was fixed, `instantiateMissing` re-instantiated every script on every
+     * frame - each copy re-ran the top-level statements (reset variables), and
+     * every handler fired several times per frame.
+     */
+    data class InstanceKey(val objectId: String, val scriptId: String)
 
     private val scripts = ConcurrentHashMap<InstanceKey, ScriptInstance>()
     private val graphs = ConcurrentHashMap<InstanceKey, GraphRunner>()
     private val compileErrors = ConcurrentHashMap<String, String>()
     private var lastDelta = 0f
-
-    /** Text updates requested by scripts this frame (object name -> text). */
-    private val textRequests = ArrayList<Pair<String, String>>()
 
     val errors: Map<String, String> get() = compileErrors.toMap()
 
@@ -115,25 +121,40 @@ class ScriptRuntime(
     override fun dispatchEvent(obj: ObjectRuntime, nodeType: String, arg: String) {
         for ((key, inst) in scripts) {
             if (key.objectId != obj.id) continue
-            when (nodeType) {
-                "onKey" -> inst.invokeEventHandler("onKey", listOf(Value.Str(arg)))
-                "onTouch" -> inst.invokeEventHandler("onTouch", listOf(Value.Num(0.0), Value.Num(0.0)))
-                "onButton" -> inst.invokeEventHandler("onButton", listOf(Value.Str(arg)))
-            }
+            inst.invokeEventHandler(nodeType, eventArgs(nodeType, arg))
         }
         for ((key, g) in graphs) if (key.objectId == obj.id) g.onEvent(nodeType, arg)
     }
 
-    /** Called by the world for global (object-independent) events. */
-    fun dispatchGlobalEvent(nodeType: String, arg: String) {
-        for ((_, inst) in scripts) {
-            when (nodeType) {
-                "onKey" -> inst.invokeEventHandler("onKey", listOf(Value.Str(arg)))
-                "onTouch" -> inst.invokeEventHandler("onTouch", listOf(Value.Num(0.0), Value.Num(0.0)))
-                "onButton" -> inst.invokeEventHandler("onButton", listOf(Value.Str(arg)))
-            }
+    /**
+     * Called by the world for global (object-independent) events. Objects in
+     * [except] already received the event directly and are skipped.
+     */
+    override fun dispatchGlobalEvent(nodeType: String, arg: String, except: Set<String>) {
+        for ((key, inst) in scripts) {
+            if (key.objectId in except) continue
+            inst.invokeEventHandler(nodeType, eventArgs(nodeType, arg))
         }
-        for ((_, g) in graphs) g.onEvent(nodeType, arg)
+        for ((key, g) in graphs) if (key.objectId !in except) g.onEvent(nodeType, arg)
+    }
+
+    /** `onTouch(x, y)` with the real screen coordinates of the last tap. */
+    override fun dispatchTouch(x: Float, y: Float) {
+        val args = listOf(Value.Num(x.toDouble()), Value.Num(y.toDouble()))
+        for ((_, inst) in scripts) inst.invokeEventHandler("onTouch", args)
+        // Graph `On Touch` nodes take no arguments; they fire on any tap.
+        for ((_, g) in graphs) g.onEvent("onTouch", "")
+    }
+
+    /** Handler arguments for an input event; `onTouch` takes (x, y), others one string. */
+    private fun eventArgs(nodeType: String, arg: String): List<Value> = when (nodeType) {
+        "onTouch" -> {
+            val parts = arg.split(',')
+            val x = parts.getOrNull(0)?.trim()?.toDoubleOrNull() ?: 0.0
+            val y = parts.getOrNull(1)?.trim()?.toDoubleOrNull() ?: 0.0
+            listOf(Value.Num(x), Value.Num(y))
+        }
+        else -> listOf(Value.Str(arg))
     }
 
     private fun instantiateMissing(obj: ObjectRuntime) {
@@ -178,12 +199,6 @@ class ScriptRuntime(
         return found
     }
 
-    fun drainTextRequests(): List<Pair<String, String>> {
-        val out = textRequests.toList()
-        textRequests.clear()
-        return out
-    }
-
     /** ScriptHost that resolves `self` to a specific object and forwards events. */
     private inner class ScopedHost(private val obj: ObjectRuntime?) : ScriptHost {
         override val world: World get() = this@ScriptRuntime.world
@@ -197,10 +212,8 @@ class ScriptRuntime(
         override fun stopAudio(assetId: String?) = scriptHost.stopAudio(assetId)
         override fun loadScene(nameOrId: String) = scriptHost.loadScene(nameOrId)
         override fun restartScene() = scriptHost.restartScene()
-        override fun requestText(objectName: String, text: String) {
-            textRequests.add(objectName to text)
+        override fun requestText(objectName: String, text: String) =
             scriptHost.requestText(objectName, text)
-        }
         override fun haptic(millis: Int) = scriptHost.haptic(millis)
         override fun quitToMenu() = scriptHost.quitToMenu()
         override fun setScreenShake(strength: Float, duration: Float) =

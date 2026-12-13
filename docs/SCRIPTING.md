@@ -180,6 +180,19 @@ argument.
 | `buttonHeld(action)` | Virtual button held |
 | `touchDown()`, `touchCount()` | Touch state |
 
+**When handlers fire.** `onStart` runs once when play begins (or when a scene is
+loaded and its scripts recompile). `onUpdate` runs every frame. `onKey`,
+`onTouch` and `onButton` are raised by the engine after the frame's physics step:
+`onKey` for each key pressed this frame (keyboard or virtual), `onTouch` once per
+tap with the screen coordinates, and `onButton` once per virtual button press —
+delivered to the button's own script and to every other script that defines
+`onButton`. A press is never delivered twice to the same script.
+
+Key names are lowercase: `a`–`z`, `0`–`9`, `space`, `left`/`right`/`up`/`down`,
+`enter`, `tab`, `shift`, `escape`. A gamepad's A button arrives as `jump` and B
+as `action`. Arrow keys and `w`/`a`/`s`/`d` also drive the movement axis when no
+finger is on the screen, so the same scene plays with a keyboard.
+
 ### Audio
 
 `playSound(assetName, volume?)`, `playMusic(assetName, volume?)`,

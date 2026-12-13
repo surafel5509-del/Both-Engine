@@ -4,8 +4,11 @@
 
     <!-- The editor stores projects in app-private storage, so it needs no
          broad storage permissions. Imports/exports go through the Storage
-         Access Framework, which grants per-file access. No INTERNET
-         permission is requested: nothing leaves the device. -->
+         Access Framework or a content:// FileProvider, which grant per-file
+         access. INTERNET is needed for one optional feature: uploading an
+         exported project to the user's own build server (Build screen). The
+         studio makes no other network calls and has no analytics. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
@@ -34,6 +37,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Hands exported zips / downloaded APKs to other apps. The paths it may
+             serve are listed in res/xml/file_paths.xml (cache only). -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
         <!-- Plays exported games/samples inside the studio without leaving the app. -->
         <activity

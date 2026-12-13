@@ -17,6 +17,24 @@ if [[ -x tools/audit_sources.py ]]; then
     || { echo "static audit failed - run tools/audit_sources.py for details" >&2; exit 1; }
 fi
 
+# Guard against source files that .gitignore silently swallows (a bare `build/`
+# pattern once hid ui/screens/build/BuildScreen.kt: the code existed locally, the
+# app did not compile from a fresh clone). Ignored *source* files are a bug.
+if git -C . rev-parse --git-dir >/dev/null 2>&1; then
+  # Tracked files are checked too: a tracked file can still match a later
+  # ignore rule, which is exactly how BuildScreen.kt stayed invisible.
+  sources=$( { git -C . ls-files app/src
+                git -C . ls-files -o -i --exclude-standard app/src; } \
+              | grep -E '\.(kt|xml)$' || true)
+  ignored=$(printf '%s\n' "$sources" | grep -v '^$' \
+              | git -C . check-ignore --no-index --stdin || true)
+  if [[ -n "$ignored" ]]; then
+    echo "source files are ignored by git - fix .gitignore:" >&2
+    echo "$ignored" >&2
+    exit 1
+  fi
+fi
+
 OUT="${OUT:-build/checks}"
 mkdir -p "$OUT"
 "$KOTLINC" \

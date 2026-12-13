@@ -474,6 +474,7 @@ class GradleProjectExporter(private val engineBundle: ByteArray?) {
                             override fun onScreenShake(strength: Float, duration: Float) {}
                             override fun onQuitRequested() {}
                         }
+                        frameHook = { _, _ -> session.endFrame() }
                         setWorldSafe(session.world)
                     }
                 }
