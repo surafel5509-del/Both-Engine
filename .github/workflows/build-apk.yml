@@ -127,6 +127,33 @@ jobs:
           echo "name=1.0.${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
 
+      # TEMPORARY diagnostics: the sandbox cannot read Actions logs (blob
+      # storage is unreachable), so compile errors are pushed into the run's
+      # displayed name, which is readable through the API.
+      - name: Diagnose (debug APK)
+        id: diag
+        shell: bash
+        continue-on-error: true
+        run: |
+          ./gradlew :app:assembleDebug --no-daemon --console=plain > compile.log 2>&1
+          echo "gradle_exit=$?" >> "$GITHUB_OUTPUT"
+          grep -E '^e: |error:' compile.log | head -n 12 > errors.txt || true
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import re
+          lines = [l.strip() for l in open("errors.txt") if l.strip()]
+          text = " | ".join(lines)[:700]
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print("errors=" + text)
+          EOF
+          cat errors.txt || true
+
+      - name: Show diagnosis
+        if: always()
+        shell: bash
+        run: |
+          MSG="${{ steps.diag.outputs.errors }}"
+          echo "::error title=compile::$MSG"
+
       - name: Assemble debug APK
         shell: bash
         env:
