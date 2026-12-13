@@ -1,0 +1,46 @@
+name: Emulator probe
+
+# Diagnostic only: find out whether an emulator can boot on this repository's
+# runners, by echoing a marker at each stage. No Android project is built.
+
+on:
+  push:
+    branches: [arena/27b59deb-both-engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: KVM device
+        shell: bash
+        run: |
+          ls -l /dev/kvm || echo "no /dev/kvm"
+          grep -c -E 'vmx|svm' /proc/cpuinfo || echo "no virtualisation flags"
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || echo "still no /dev/kvm"
+
+      - name: Emulator (echo only)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            echo "MARKER: script-start"
+            echo "MARKER: adb=$(command -v adb || echo missing)"
+            adb devices || echo "MARKER: adb devices failed"
+            echo "MARKER: boot=$(adb shell getprop sys.boot_completed 2>&1 || true)"
+            echo "MARKER: script-end"
