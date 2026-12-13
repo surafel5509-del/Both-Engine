@@ -60,7 +60,7 @@ any machine with a JDK.
 
 ```bash
 tools/bootstrap_toolchain.sh    # downloads a JDK + kotlinc (one time)
-tools/run_checks.sh             # static audit + 95 behaviour checks
+tools/run_checks.sh             # static audit + 99 behaviour checks
 tools/audit_sources.py          # on its own: broken imports / renamed parameters
 ```
 
@@ -69,10 +69,11 @@ It is not a compiler, but it catches the two mistakes that otherwise only show
 up after a full Android build: imports of symbols nobody declares, and calls
 passing a named argument the target does not have.
 
-Expected: `95 passed, 0 failed`. These checks exercise the JSON codec, project
+Expected: `99 passed, 0 failed`. These checks exercise the JSON codec, project
 format round-tripping, the project store (including zip-slip and size limits),
-2D/3D physics, the script language, the graph runtime/compiler, every template
-and every sample game.
+2D/3D physics, the script language, the graph runtime/compiler, in-game UI text
+binding and canvas scaling, scene switching, project export (including zip-slip
+rejection), every template and every sample game.
 
 Unit tests via Gradle: `./gradlew :app:testDebugUnitTest` runs the same suite
 through `EngineUnitTest`. Instrumented UI smoke test:

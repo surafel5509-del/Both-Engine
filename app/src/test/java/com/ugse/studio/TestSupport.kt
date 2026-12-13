@@ -91,7 +91,12 @@ class HeadlessHost(override val world: World) : ScriptHost {
 
     override fun stopAudio(assetId: String?) { }
 
-    override fun loadScene(nameOrId: String) { requestedScene = nameOrId }
+    override fun loadScene(nameOrId: String) {
+        requestedScene = nameOrId
+        // Mirrors GameSession: the request is queued on the world and applied by
+        // the host between frames, so the checks can exercise the real path.
+        world.loadScene(nameOrId)
+    }
 
     override fun restartScene() { restarted = true }
 

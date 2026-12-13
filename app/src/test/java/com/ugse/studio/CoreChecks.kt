@@ -93,6 +93,7 @@ object CoreChecks {
         templatesAndSamplesTests()
         assetTests()
         inGameUiTests()
+        sceneSwitchTests()
         exportTests()
         return this
     }
@@ -1188,6 +1189,83 @@ object CoreChecks {
     }
 
     // ----------------------------------------------------------------- assets
+
+    // ------------------------------------------------------- scene switching
+
+    private fun sceneSwitchTests() {
+        fun twoSceneProject(): Project {
+            val level1 = Scene(
+                id = "scene-level-1", name = "Level 1", dimension = "2d",
+                objects = listOf(
+                    com.ugse.studio.model.Objects.camera2d(),
+                    com.ugse.studio.model.Objects.sprite("Hero", 0f, 0f)
+                )
+            )
+            val level2 = Scene(
+                id = "scene-level-2", name = "Level 2", dimension = "2d",
+                objects = listOf(
+                    com.ugse.studio.model.Objects.camera2d(),
+                    com.ugse.studio.model.Objects.sprite("Boss", 100f, 0f),
+                    com.ugse.studio.model.Objects.withCollider(
+                        com.ugse.studio.model.Objects.sprite("Turret", 200f, 0f), 64f, 64f
+                    )
+                )
+            )
+            return Project(name = "Scenes", scenes = listOf(level1, level2), startSceneId = level1.id)
+        }
+
+        check("scenes: switching rebuilds objects, physics and timers") {
+            val project = twoSceneProject()
+            val world = World(project, project.scenes[0].id, World.Mode.Play)
+            Assert.equal(2, world.objects.size)
+            world.update(1f / 60f)
+            val target = world.switchTo(project.scenes[1].id)
+            Assert.equal("Level 2", target.name)
+            Assert.equal(3, target.objects.size)
+            // Exactly the new scene's objects, nothing stale from Level 1.
+            Assert.equal(0, world.objects.count { it.name == "Hero" })
+            Assert.equal(1, world.objects.count { it.name == "Boss" })
+            Assert.equal(0f, world.time)
+            // Physics was rebuilt against the new scene: its collider is a body
+            // and nothing from the old scene survived the switch.
+            Assert.equal(1, world.physics2D.bodyCount)
+        }
+
+        check("scenes: switchTo falls back to the current scene for an unknown id") {
+            val project = twoSceneProject()
+            val world = World(project, project.scenes[0].id, World.Mode.Play)
+            val before = world.scene.name
+            val after = world.switchTo("no-such-scene")
+            Assert.equal(before, after.name)
+            Assert.equal(2, world.objects.size)
+        }
+
+        check("scenes: loadScene through a script switches the running world") {
+            val project = twoSceneProject()
+            val session = HeadlessSession(project, project.scenes[0].id)
+            val instance = ScriptInstance(
+                "s",
+                ScriptAnalyzer.compile("fun onStart() { loadScene(\"Level 2\") }"),
+                "test",
+                session.host
+            )
+            instance.start()
+            // A script only requests the switch; the host applies it between frames.
+            Assert.equal("Level 2", session.host.requestedScene)
+            Assert.equal("Level 2", session.world.pendingSceneSwitch)
+            session.world.applySceneSwitch()
+            Assert.equal("Level 2", session.world.scene.name)
+        }
+
+        check("scenes: restart keeps the current scene, not the start scene") {
+            val project = twoSceneProject()
+            val world = World(project, project.scenes[1].id, World.Mode.Play)
+            Assert.equal("Level 2", world.scene.name)
+            world.switchTo(world.scene.id)
+            Assert.equal("Level 2", world.scene.name)
+            Assert.equal(3, world.objects.size)
+        }
+    }
 
     // -------------------------------------------------------------- export
 

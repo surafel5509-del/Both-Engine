@@ -177,19 +177,40 @@ class World(
         objects.filter { it.active && it.definition.component<Light>()?.enabled == true }
 
     fun loadScene(id: String) {
+        // Applied by the host (GameSession) between frames, never mid-update.
         pendingSceneSwitch = id
+    }
+
+    /**
+     * Rebuilds the world from another scene of the same project and returns the
+     * new scene. Physics, particles and animation runtimes are recreated so no
+     * body, emitter or clip leaks from the previous scene.
+     */
+    fun switchTo(newSceneId: String): Scene {
+        // Scripts say `loadScene("Boss Room")` as often as they use ids, so both
+        // are accepted here (ids are matched first, names case-insensitively).
+        val target = projectSnapshot.scene(newSceneId)
+            ?: projectSnapshot.scenes.firstOrNull { it.name.equals(newSceneId, ignoreCase = true) }
+            ?: scene
+        pendingSceneSwitch = null
+        scene = target
+        objects.clear(); byId.clear(); byName.clear()
+        time = 0f; frame = 0; startEmitted = false
+        paused = false
+        pendingSpawns.clear(); pendingDestroy.clear()
+        physics2D = Physics2D(this)
+        physics3D = Physics3D(this)
+        particles2D = ParticleRuntime2D(this)
+        particles3D = ParticleRuntime3D(this)
+        animation = AnimationRuntime(this)
+        for (def in scene.rootEntities()) addObjectInternal(def, true)
+        physics2D.rebuild(); physics3D.rebuild()
+        return scene
     }
 
     fun applySceneSwitch() {
         val target = pendingSceneSwitch ?: return
-        pendingSceneSwitch = null
-        projectSnapshot.scene(target)?.let { s ->
-            scene = s
-            objects.clear(); byId.clear(); byName.clear()
-            time = 0f; frame = 0; startEmitted = false
-            for (def in scene.rootEntities()) addObjectInternal(def, true)
-            physics2D.rebuild(); physics3D.rebuild()
-        }
+        switchTo(target)
     }
 
     // ----------------------------------------------------------------- update

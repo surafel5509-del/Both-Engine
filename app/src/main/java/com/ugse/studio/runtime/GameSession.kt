@@ -192,10 +192,32 @@ class GameSession(
             log("warn", "Scene '$nameOrId' not found")
             return
         }
-        listener.onSceneChange(scene.id)
+        // Switch inside this session: the renderer already owns `world`, so a
+        // host-side activity swap would restart the game instead of continuing.
+        switchScene(scene.id)
     }
 
-    override fun restartScene() = restart()
+    /**
+     * Loads another scene of the same project in place: objects are rebuilt from
+     * the authored definitions, scripts are recompiled and re-fired, and the
+     * event listeners that carry HUD/scene events stay attached.
+     */
+    fun switchScene(sceneId: String, announce: Boolean = true) {
+        val target = project.scene(sceneId) ?: return
+        audio.stopAll()
+        world.switchTo(target.id)
+        scripts.reload()
+        world.behaviourHost = scripts
+        for (o in world.objects.toList()) scripts.dispatchStart(o)
+        if (announce) listener.onLog("log", "Loaded scene '${target.name}'")
+        listener.onSceneChange(target.id)
+    }
+
+    override fun restartScene() {
+        // Restart means "reload the scene we are in", not "go back to the first".
+        switchScene(world.scene.id, announce = false)
+        listener.onLog("log", "Scene restarted")
+    }
 
     override fun requestText(objectName: String, text: String) {
         listener.onHudText(objectName, text)

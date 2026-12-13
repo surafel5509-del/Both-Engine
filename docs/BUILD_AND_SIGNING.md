@@ -162,7 +162,7 @@ The engine core is Android-free, so it is verified on any JVM:
 
 ```bash
 tools/bootstrap_toolchain.sh   # JDK + kotlinc into ~/.ugse-toolchain
-tools/run_checks.sh            # static audit + 95 behaviour checks, exit 1 on failure
+tools/run_checks.sh            # static audit + 99 behaviour checks, exit 1 on failure
 ```
 
 This is the same suite `./gradlew :app:testDebugUnitTest` runs.
