@@ -114,10 +114,15 @@ fun Editor2DScreen(
     val camera = scene.objects.firstOrNull { it.component<Camera2D>() != null }
     val selected = state.selectedObject
 
-    val bitmaps = remember(project.id) {
-        val provider = com.ugse.studio.engine.android.ProjectAssetProvider(
-            app, app.projectStore, project
-        )
+    // One provider per project for the Canvas viewport: it caches decoded
+    // bitmaps, so it must outlive recompositions but follow project edits (a new
+    // sprite must appear without reopening the editor).
+    val bitmapProvider = remember(project.id) {
+        com.ugse.studio.engine.android.ProjectAssetProvider(app, app.projectStore, project)
+    }
+    LaunchedEffect(project) { bitmapProvider.updateProject(project) }
+    val bitmaps = remember(bitmapProvider) {
+        val provider = bitmapProvider
         { assetId: String -> provider(assetId) }
     }
 
