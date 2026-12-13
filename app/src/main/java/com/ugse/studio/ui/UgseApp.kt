@@ -147,9 +147,16 @@ fun UgseApp() {
                 composable(Routes.HOME) {
                     DashboardScreen(
                         editor = editorViewModel,
-                        onOpenProject = { id ->
+                        onOpenProject = { id, kind ->
                             editorViewModel.openProject(id)
-                            nav.navigate(Routes.EDITOR_2D) { launchSingleTop = true }
+                            // Open the editor that matches the project, otherwise a
+                            // 3D sample would land in the 2D canvas and look empty.
+                            val route = if (com.ugse.studio.model.ProjectKind.is3D(kind)) {
+                                Routes.EDITOR_3D
+                            } else {
+                                Routes.EDITOR_2D
+                            }
+                            nav.navigate(route) { launchSingleTop = true }
                         },
                         onNavigate = { nav.navigate(it) { launchSingleTop = true } }
                     )
@@ -243,7 +250,9 @@ fun UgseApp() {
                 StudioBottomBar(
                     current = route,
                     hasProject = editorState.project != null,
-                    projectIs3D = editorState.project?.kind == com.ugse.studio.model.ProjectKind.THREE_D,
+                    projectIs3D = com.ugse.studio.model.ProjectKind.is3D(
+                        editorState.project?.kind ?: com.ugse.studio.model.ProjectKind.TWO_D
+                    ),
                     onSelect = { tab -> nav.navigate(tab.route) { popUpTo(Routes.HOME) { saveState = true }; launchSingleTop = true } }
                 )
             }

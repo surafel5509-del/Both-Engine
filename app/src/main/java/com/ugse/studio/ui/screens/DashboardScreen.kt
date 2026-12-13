@@ -68,7 +68,8 @@ import com.ugse.studio.ui.formatRelativeTime
 @Composable
 fun DashboardScreen(
     editor: EditorViewModel,
-    onOpenProject: (String) -> Unit,
+    /** (projectId, ProjectKind) - the host opens the matching editor. */
+    onOpenProject: (String, String) -> Unit,
     onNavigate: (String) -> Unit
 ) {
     val app = UgseApplication.instance
@@ -185,7 +186,7 @@ fun DashboardScreen(
             }
         } else {
             items(projects.take(4)) { project ->
-                ProjectRow(project) { onOpenProject(project.id) }
+                ProjectRow(project) { onOpenProject(project.id, project.kind) }
             }
         }
 
@@ -198,7 +199,7 @@ fun DashboardScreen(
                 items(com.ugse.studio.editor.Templates.samples) { template ->
                     SampleCard(template) {
                         val project = editor.createProject(template.name, template.kind, template.id)
-                        onOpenProject(project.id)
+                        onOpenProject(project.id, project.kind)
                     }
                 }
             }
@@ -220,7 +221,7 @@ fun DashboardScreen(
             onCreate = { name, templateId, kind ->
                 creating = false
                 val project = editor.createProject(name, kind, templateId)
-                onOpenProject(project.id)
+                onOpenProject(project.id, project.kind)
             }
         )
     }

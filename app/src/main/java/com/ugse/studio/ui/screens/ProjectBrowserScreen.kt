@@ -173,7 +173,9 @@ fun ProjectBrowserScreen(
                     ProjectCard(
                         project = project,
                         onOpen = {
-                            if (project.kind == ProjectKind.THREE_D) onOpen3D(project.id) else onOpen2D(project.id)
+                            // Mixed projects have both editors; the 3D one is the
+                            // richer view and can be switched from the bottom bar.
+                            if (ProjectKind.is3D(project.kind)) onOpen3D(project.id) else onOpen2D(project.id)
                         },
                         onFavourite = {
                             scope.launch {
